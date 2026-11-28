@@ -50,6 +50,8 @@ vi.mock("@/components/clients/seo-control/seo-control-tab", () => ({
   ),
 }))
 vi.mock("@/components/web/web-tab", () => ({ WebTab: () => <div>WebTab</div> }))
+// Tiene sus propios tests (engine-seo-card.test.tsx).
+vi.mock("@/components/clients/engine-seo-card", () => ({ EngineSeoCard: () => <div>SEO · Engine</div> }))
 vi.mock("@/components/communications/communication-list", () => ({ CommunicationList: () => <div>Communications</div> }))
 vi.mock("@/components/timer/timer-button", () => ({ TimerButton: () => null }))
 vi.mock("@/components/timer/time-log-dialog", () => ({ TimeLogDialog: () => null }))
@@ -400,6 +402,27 @@ describe("client detail areas", () => {
     show("ficha")
     const link = await screen.findByRole("link", { name: "Abrir en Engine" })
     expect(link).toHaveAttribute("href", "https://engine.magnifytools.com/?domain=sage.com")
+  })
+
+  it("opens the linked Engine client by its engine_url and shows the SEO · Engine card", async () => {
+    const engineUrl = "https://engine.magnifytools.com/?client=7a83db12-0000-4000-8000-000000000001"
+    mocks.summary.mockResolvedValue({
+      ...summary,
+      client: { ...summary.client, gsc_url: "sc-domain:fitgeneration.es",
+                engine_client_id: "7a83db12-0000-4000-8000-000000000001", engine_url: engineUrl },
+    })
+    show("ficha")
+    const link = await screen.findByRole("link", { name: "Abrir en Engine" })
+    expect(link).toHaveAttribute("href", engineUrl)
+    expect(screen.getByText("SEO · Engine")).toBeInTheDocument()
+  })
+
+  it("keeps the ?domain= link and no Engine card while the client is not linked", async () => {
+    mocks.summary.mockResolvedValue({ ...summary, client: { ...summary.client, website: "https://acme.es/", engine_client_id: null, engine_url: null } })
+    show("ficha")
+    const link = await screen.findByRole("link", { name: "Abrir en Engine" })
+    expect(link).toHaveAttribute("href", "https://engine.magnifytools.com/?domain=acme.es")
+    expect(screen.queryByText("SEO · Engine")).not.toBeInTheDocument()
   })
 
   it("does not link a former client to Engine", async () => {

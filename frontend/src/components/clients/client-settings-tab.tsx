@@ -14,6 +14,7 @@ import { getErrorMessage } from "@/lib/utils"
 import { useAuth } from "@/context/auth-context"
 import { invalidateClientChange } from "@/lib/query-keys"
 import { ClientBingCard } from "@/components/clients/client-bing-card"
+import { ClientEngineLinkCard } from "@/components/clients/client-engine-link-card"
 import { ClientShareLinkCard } from "@/components/clients/client-share-link-card"
 import { ClientSlackCard } from "@/components/web/client-slack-card"
 import { BrandTermsEditor } from "@/components/clients/seo-control/brand-terms-editor"
@@ -21,11 +22,11 @@ import { SeoPageGroupsEditor } from "@/components/clients/seo-control/seo-page-g
 
 interface Props {
   client: Client
-  /** "marca": baja a los términos de marca; "bing": a la conexión de Bing (desde Control SEO). */
+  /** "marca": baja a los términos de marca; "bing": a la conexión de Bing (desde Control SEO); "engine": a «Cliente en Engine». */
   focus?: string | null
 }
 
-const FOCUS_TARGETS: Record<string, string> = { marca: "terminos-de-marca", bing: "bing-webmaster" }
+const FOCUS_TARGETS: Record<string, string> = { marca: "terminos-de-marca", bing: "bing-webmaster", engine: "cliente-en-engine" }
 
 export function ClientSettingsTab({ client, focus = null }: Props) {
   // Desde el aviso de la ficha: lleva directo a los términos de marca.
@@ -203,6 +204,9 @@ export function ClientSettingsTab({ client, focus = null }: Props) {
 
       {/* Control SEO: grupos de URL propios (se guardan aparte del formulario). */}
       <SeoPageGroupsEditor client={client} canWrite={canWriteClients} />
+
+      {/* Engine v1: «Cliente en Engine» (enlazar, crear, desenlazar). */}
+      <ClientEngineLinkCard client={client} />
 
       {/* Cuenta de Bing de su web: la usa la tarjeta Bing de Control SEO. */}
       <ClientBingCard clientId={client.id} />

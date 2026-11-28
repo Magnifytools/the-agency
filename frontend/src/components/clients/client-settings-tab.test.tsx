@@ -22,6 +22,8 @@ vi.mock("@/lib/api", () => ({
 vi.mock("@/lib/query-keys", () => ({ invalidateClientChange: vi.fn() }))
 // Tiene sus propios tests (client-bing-card.test.tsx).
 vi.mock("@/components/clients/client-bing-card", () => ({ ClientBingCard: () => <div>Bing Webmaster Tools</div> }))
+// Tiene sus propios tests (client-engine-link-card.test.tsx).
+vi.mock("@/components/clients/client-engine-link-card", () => ({ ClientEngineLinkCard: () => <div>Cliente en Engine</div> }))
 
 const client = {
   id: 5,

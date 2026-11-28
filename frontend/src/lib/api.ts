@@ -183,6 +183,8 @@ import type {
   BingCheckResult,
   BingPageQueries,
   ClientBingConnection,
+  ClientEngineView,
+  EngineClientOption,
 } from "./types"
 
 export const CSRF_COOKIE_NAME = "agency_csrf_token"
@@ -994,6 +996,28 @@ export const clientSeoApi = {
     api.get<SeoImpact>(`/clients/${clientId}/seo/impact`, { params }).then((r) => r.data),
   decay: (clientId: number) =>
     api.get<SeoDecay>(`/clients/${clientId}/seo/decay`).then((r) => r.data),
+}
+
+// Engine v1: cada llamada que va a Engine tiene 15 s por petición en el servidor;
+// enlazar y crear encadenan varias (soltar el enlace anterior, enlazar y la
+// primera foto), así que el navegador espera más.
+const ENGINE_TIMEOUT_MS = 90_000
+
+export const engineApi = {
+  /** Clientes de Engine para el selector (escritura de Clientes). */
+  listClients: () =>
+    api.get<{ clients: EngineClientOption[] }>("/engine-v1/clients", { timeout: ENGINE_TIMEOUT_MS }).then((r) => r.data.clients),
+  /** Enlace y última foto guardada; no llama a Engine. */
+  view: (clientId: number) => api.get<ClientEngineView>(`/clients/${clientId}/engine`).then((r) => r.data),
+  link: (clientId: number, engineClientId: string) =>
+    api.put<ClientEngineView>(`/clients/${clientId}/engine/link`, { engine_client_id: engineClientId }, { timeout: ENGINE_TIMEOUT_MS })
+      .then((r) => r.data),
+  create: (clientId: number, domain: string | null) =>
+    api.post<ClientEngineView>(`/clients/${clientId}/engine`, { domain }, { timeout: ENGINE_TIMEOUT_MS }).then((r) => r.data),
+  unlink: (clientId: number) =>
+    api.delete<ClientEngineView>(`/clients/${clientId}/engine/link`, { timeout: ENGINE_TIMEOUT_MS }).then((r) => r.data),
+  refresh: (clientId: number) =>
+    api.post<ClientEngineView>(`/clients/${clientId}/engine/refresh`, undefined, { timeout: ENGINE_TIMEOUT_MS }).then((r) => r.data),
 }
 
 // Bing Webmaster Tools del cliente: conexión (admin) y comprobación en vivo.

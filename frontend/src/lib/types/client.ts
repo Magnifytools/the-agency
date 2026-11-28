@@ -36,6 +36,9 @@ export interface Client {
   intermediary_name: string | null
   is_intermediary_deal: boolean
   context?: string | null
+  // Engine v1: cliente de Engine enlazado (Ajustes) y su enlace «Abrir en Engine»
+  engine_client_id?: string | null
+  engine_url?: string | null
   created_at: string
   updated_at: string
 }
