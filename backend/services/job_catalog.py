@@ -3,6 +3,7 @@ from dataclasses import dataclass
 
 from backend.config import settings
 from backend.core.modules import is_enabled
+from backend.services import engine_integration
 from backend.services.job_runtime import JobSpec
 
 
@@ -96,6 +97,14 @@ def job_definitions() -> tuple[JobDefinition, ...]:
         # Lock 20. Diario (00:01 de Madrid y al arrancar); repetirlo no duplica avisos.
         JobDefinition(JobSpec("due_tomorrow", 20, 86400, daily=True), "Avisar de lo que vence mañana",
                       "Avisa en la campana a cada responsable de sus tareas abiertas con fecha límite mañana."),
+        # Lock 23 (el 3 era el job ``engine`` de The Engine y no se reutiliza).
+        # Cada 6 h: resumen y alertas de Engine de los clientes activos enlazados
+        # (services/engine_sync.py). Sin URL o clave, en pausa con el motivo.
+        JobDefinition(JobSpec("engine_v1", 23, 6 * 3600, 900, retry_seconds=1800),
+                      "Actualizar el resumen SEO de Engine",
+                      "Guarda el resumen y las alertas de Engine de los clientes activos enlazados; las alertas abren y cierran incidencias.",
+                      None if engine_integration.is_configured()
+                      else "Engine no está configurado (ENGINE_INTEGRATION_URL y ENGINE_INTEGRATION_KEY)."),
         # Lock 22 (el 21 es ``extension_release``). Cada 60 s: bloques de trabajo ↔
         # el calendario "The Agency" de quien lo activó (services/calendar_blocks_sync.py).
         JobDefinition(JobSpec("calendar_blocks", 22, 60, timeout_seconds=150, retry_seconds=60),

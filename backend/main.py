@@ -21,7 +21,7 @@ from backend.api.routes import (
     income, expenses, expense_categories, taxes, forecasts, advisor, sync, export,
     service_templates, dailys, contacts, activity, notifications, incidents, deliveries, communication_schedules,
     changes, commands,
-    client_bing, client_dashboard, client_ga4, client_gsc, local_reports, local_report_list, client_seo, client_share_links, investments,
+    client_bing, client_engine, client_dashboard, client_ga4, client_gsc, local_reports, local_report_list, client_seo, client_share_links, investments,
     search, balance,
     inbox,
     suggestions,
@@ -233,6 +233,8 @@ _CORE_ROUTERS = [
     client_ga4,
     # client_bing: rastreo y rendimiento en Bing de las URLs clave (Control SEO).
     client_bing,
+    # client_engine: Engine v1 (enlace del cliente, foto del resumen y «Actualizar»).
+    client_engine,
     # local_reports: informe mensual SEO local (pestaña de la ficha del cliente).
     # local_report_list: todos los informes SEO locales, para el historial de /digests.
     local_reports, local_report_list,

@@ -2,6 +2,7 @@ from __future__ import annotations
 from typing import Optional
 
 from datetime import datetime
+from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from backend.db.models import ContractType, ClientStatus
 from backend.services.ga4_leads import clean_lead_events
@@ -103,6 +104,10 @@ class ClientResponse(BaseModel):
     context: Optional[str] = None
     slack_template: Optional[dict] = None
     onboarding_intelligence: Optional[dict] = None
+    # Engine v1: cliente de Engine enlazado y su enlace (se enlaza desde Ajustes,
+    # `PUT /api/clients/{id}/engine/link`; no se escribe con `PUT /api/clients/{id}`).
+    engine_client_id: Optional[UUID] = None
+    engine_url: Optional[str] = None
     created_at: datetime
     updated_at: datetime
 

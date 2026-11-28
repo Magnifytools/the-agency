@@ -33,29 +33,15 @@ import { FichaTab } from "@/components/clients/ficha-tab"
 import { useAuth } from "@/context/auth-context"
 import { clientKeys, holdedKeys, projectKeys, timeKeys } from "@/lib/query-keys"
 import { formatCurrency } from "@/lib/format"
-import { registrableDomain } from "@/lib/domains"
+import { engineHref } from "@/lib/engine"
 import { TaskPanel } from "@/components/tasks/task-panel"
 import { ClientLifecycleButton, FormerClientNotice } from "@/components/clients/client-lifecycle"
 import { ClientOverview } from "@/components/clients/client-overview"
+import { EngineSeoCard } from "@/components/clients/engine-seo-card"
 import { ClientCredentialsTab } from "@/components/credentials/client-credentials-tab"
 import { WebTab } from "@/components/web/web-tab"
 import { ScopeRequestsTab } from "@/components/clients/scope-requests-tab"
 import { InvoiceStatusBadge } from "@/components/finance/invoice-status-badge"
-
-// Engine (antes Anvil) es la plataforma de ingeniería de contenidos que ocupa
-// ahora engine.magnifytools.com; no es The Engine, la app retirada el 28 nov 2026.
-// The Agency no lee nada de ella, sólo enlaza. Con `?domain=` Engine abre el
-// cliente cuya web es ese dominio registrable (si no hay ninguno, la portada).
-const ENGINE_URL = "https://engine.magnifytools.com/"
-
-/** Enlace a Engine con el dominio de la propiedad de Search Console o de la web. */
-function engineHref(client: { gsc_url?: string | null; website?: string | null }): string {
-  const domain = registrableDomain(client.gsc_url) ?? registrableDomain(client.website)
-  if (!domain) return ENGINE_URL
-  const url = new URL(ENGINE_URL)
-  url.searchParams.set("domain", domain)
-  return url.toString()
-}
 
 function formatMinutes(m: number): string {
   const h = Math.floor(m / 60)
@@ -279,7 +265,7 @@ export default function ClientDetailPage() {
             <h1 className="text-2xl font-bold uppercase tracking-wide">{client.name}</h1>
             {statusBadge(client.status)}
             {client.is_internal && <Badge variant="outline" className="border-purple-500/50 text-purple-400">Interno</Badge>}
-            {/* Sólo un enlace, sin datos (decisión de David, 22 oct 2026). */}
+            {/* Con enlace, su ficha en Engine (engine_url); sin él, por dominio. */}
             {client.status !== "finished" && (
               <a
                 href={engineHref(client)}
@@ -504,6 +490,13 @@ export default function ClientDetailPage() {
           canReadDigests={isTabVisible("resumenes")}
           canReadContacts
           onNavigate={(section) => setActiveTab(section)}
+        />
+      )}
+      {/* Engine v1: sólo con el cliente enlazado (Ajustes → «Cliente en Engine»). */}
+      {activeTab === "ficha" && client.engine_client_id && (
+        <EngineSeoCard
+          clientId={clientId}
+          onOpenSettings={() => setSearchParams({ tab: "ajustes", foco: "engine" }, { replace: true })}
         />
       )}
 

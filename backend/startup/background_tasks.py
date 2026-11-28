@@ -248,6 +248,20 @@ async def _calendar_blocks_once():
         raise JobFailure("partial_failure")
 
 
+async def _engine_v1_once():
+    """Resumen y alertas de Engine de los clientes enlazados (services/engine_sync.py)."""
+    from backend.db.database import async_session
+    from backend.services.engine_sync import sync_all
+    from backend.services.job_runtime import JobFailure
+
+    result = await sync_all(async_session)
+    # Sin configurar no es un fallo: el catálogo ya lo pone en pausa y aquí se salta.
+    if result.failed and not result.synced:
+        raise JobFailure("provider_unavailable")
+    if result.failed:
+        raise JobFailure("partial_failure")
+
+
 # ── Retention cleanup ───────────────────────────────────────
 
 async def _retention_cleanup_once():
@@ -404,6 +418,7 @@ def start_background_tasks() -> list[asyncio.Task]:
         "due_tomorrow": ("due-tomorrow", _due_tomorrow_once),
         "extension_release": ("extension-release", _extension_release_once),
         "calendar_blocks": ("calendar-blocks", _calendar_blocks_once),
+        "engine_v1": ("engine-v1-sync", _engine_v1_once),
     }
 
     for key, (task_name, operation) in operations.items():

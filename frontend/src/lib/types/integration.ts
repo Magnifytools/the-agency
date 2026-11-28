@@ -25,6 +25,8 @@ export interface DigestContent {
   include_seo?: boolean
   /** Bloque de GA4 (visitas, conversiones, IA) en el resumen mensual. Ausente = incluido. */
   include_ga4?: boolean
+  /** Bloque «SEO (Engine)» en el resumen semanal. Ausente = incluido. */
+  include_engine?: boolean
 }
 
 export interface Ga4Totals {

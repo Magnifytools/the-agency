@@ -42,6 +42,8 @@ class DigestContent(BaseModel):
     include_seo: bool = True
     # Bloque de GA4 (visitas, conversiones e IA), con la misma regla.
     include_ga4: bool = True
+    # Bloque «SEO (Engine)» (sólo resúmenes semanales con foto de Engine), igual.
+    include_engine: bool = True
 
 
 # --- API schemas ---

@@ -372,6 +372,13 @@ class Client(UTCTimestampMixin, Base):
     __tablename__ = "clients"
     __table_args__ = (
         CheckConstraint("monthly_budget >= 0", name="ck_client_monthly_budget_positive"),
+        # Engine v1 (migración ``engine_integration_v1``): un cliente de Engine por
+        # cliente de The Agency, y el enlace sólo existe con su id.
+        UniqueConstraint("engine_client_id", name="uq_clients_engine_client_id"),
+        CheckConstraint(
+            "engine_url IS NULL OR (engine_client_id IS NOT NULL AND engine_url ~ '^https?://')",
+            name="ck_clients_engine_url",
+        ),
     )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
@@ -433,6 +440,11 @@ class Client(UTCTimestampMixin, Base):
     engine_metrics_synced_at = Column(DateTime(timezone=True), nullable=True)
     engine_summary_data = Column(JSONB, nullable=True)
     engine_alerts_data = Column(JSONB, nullable=True)
+    # Engine (engine.magnifytools.com), integración v1: el cliente de Engine
+    # enlazado y su enlace. Sólo los escribe ``services/engine_sync`` con
+    # ``update()`` (fuera del Deshacer: deshacer no puede desenlazar en Engine).
+    engine_client_id = Column(UUID(as_uuid=True), nullable=True)
+    engine_url = Column(String(500), nullable=True)
     # AI-generated onboarding intelligence
     onboarding_intelligence = Column(JSONB, nullable=True)
     # Per-client Slack digest template (null = default format)
@@ -2062,6 +2074,56 @@ class ClientScopeRequest(Base):
     decided_at = Column(DateTime(timezone=True), nullable=True)
     created_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class ClientEngineSnapshot(Base):
+    """Última foto COMPLETA del resumen de Engine de un cliente enlazado (integración v1).
+
+    La escribe ``services/engine_sync.store_snapshot`` en una sola transacción
+    junto con sus alertas (que se fusionan por id): o todo o nada. ``summary`` es
+    el resumen saneado (bloques conocidos; ``None`` donde Engine no tiene dato).
+    ``open_alerts`` se calcula al guardar para que el resumen semanal no tenga que
+    leer las alertas. Migración ``engine_integration_v1``.
+    """
+    __tablename__ = "client_engine_snapshots"
+    __table_args__ = (
+        CheckConstraint("open_alerts >= 0", name="ck_client_engine_snapshots_open_alerts"),
+    )
+
+    client_id = Column(Integer, ForeignKey("clients.id", ondelete="CASCADE"), primary_key=True)
+    engine_client_id = Column(UUID(as_uuid=True), nullable=False)
+    summary = Column(JSONB, nullable=False)
+    open_alerts = Column(Integer, nullable=False, default=0, server_default="0")
+    # Estado de cada fuente de alertas en la última pasada ({"crawl_errors": "ok"…}).
+    alert_sources = Column(JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb"))
+    fetched_at = Column(DateTime(timezone=True), nullable=False)
+
+
+class ClientEngineAlert(Base):
+    """Alerta de Engine de la última foto (abiertas y resueltas en 30 días).
+
+    ``alert_id`` es el ``id`` estable de Engine: con él se deduplica la incidencia
+    ``engine_alert`` (``services/incident_engine_conditions.py``). Trae URLs y
+    detalle por página: NO llega nunca a la IA (``_FORBIDDEN`` en
+    ``tests/test_gsc_detail.py``).
+    """
+    __tablename__ = "client_engine_alerts"
+
+    client_id = Column(Integer, ForeignKey("client_engine_snapshots.client_id", ondelete="CASCADE"), primary_key=True)
+    alert_id = Column(String(200), primary_key=True)
+    type = Column(String(64), nullable=False)
+    severity = Column(String(16), nullable=False)
+    title = Column(String(500), nullable=False)
+    detail = Column(Text, nullable=True)
+    url = Column(Text, nullable=True)
+    engine_url = Column(Text, nullable=True)
+    urls = Column(JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb"))
+    detected_at = Column(DateTime(timezone=True), nullable=False)
+    resolved_at = Column(DateTime(timezone=True), nullable=True)
+    # Última pasada en la que Engine la mandó. Una alerta que deja de venir NO se
+    # cierra (sólo ``resolved_at`` cierra): el listado se corta en 200 y una
+    # fuente puede no estar disponible.
+    last_seen_at = Column(DateTime(timezone=True), nullable=False)
 
 
 class ClientBingConnection(Base):
