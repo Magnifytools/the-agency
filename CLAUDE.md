@@ -281,20 +281,32 @@ admin_users, admin_settings
 - Lo guardan `tests/test_digest_seo_detail.py` y
   `tests/integration/test_digest_seo_detail_integration.py`.
 
-## The Engine (congelado)
-- **Congelado el 21 oct 2026** (decisión de David): sigue encendido, pero no se
-  trabaja en él y **nada de The Agency depende de él**. Ni el semáforo, ni el
-  orden de la lista, ni la incidencia de caída, ni el estado del cliente, ni el
-  dashboard leen `engine_summary_data` ni ningún `engine_*`.
-- **Lo que sigue enlazando a Engine** (sólo si el cliente tiene
-  `engine_project_id`): pestaña "Engine" (`?tab=seo`), botón "Abrir en Engine" de
-  la ficha, badge "Engine" de la lista, `EngineMetricsWidget` del Panel. El PDF del
-  resumen ya es propio (ver "PDF del resumen"). `engine-config` sólo se pide si hay un cliente vinculado.
-- **Sigue corriendo**: el job `engine` (copia el summary en `clients.engine_*`
-  para esas pestañas) y las rutas proxy `api/routes/engine_integration.py`.
-- Retirarlo del todo (job, rutas, columnas `engine_*`) es la fase 3 de
-  `tasks/current/2026-10-21-web-y-control-seo/engine-revision.md`. No añadas
-  nada nuevo que lea Engine.
+## The Engine (retirado) y el enlace a Engine
+- **The Engine se retiró el 28 nov 2026** (servicios de Railway parados, datos
+  archivados). The Agency no tiene ya ningún código que lo llame: fuera el job
+  `engine` (su lock 3 no se reutiliza; la fila de `job_runtime` queda huérfana y
+  no se muestra), las rutas `/api/engine/*`, `services/engine_sync_service.py`,
+  las variables `ENGINE_*`, la pestaña "Engine", `EngineMetricsWidget`, el badge
+  de la lista y el campo "Proyecto Engine" de Ajustes. El estado del cliente, el
+  semáforo y el orden de la lista, la incidencia de caída y el panel sólo leen
+  nuestro Search Console (`gsc_daily`, ver "Semáforo SEO").
+- **Se queda, porque es historia**: el historial de posiciones importado
+  (`gsc_query_monthly.source = 'engine'`, con la nota "importado de The Engine"
+  en Control SEO) y los scripts `import_engine_positions` / `import_engine_leads`
+  (ver "Leads por landing"), que pueden repetirse con el CSV para rellenar meses.
+- **Enlace a Engine** (la plataforma de contenidos, antes Anvil, que ocupa ahora
+  engine.magnifytools.com; decisión de David del 22 oct: enlace por cliente, sin
+  datos): "Abrir en Engine" en la cabecera de la ficha de todo cliente que no es
+  Antiguo, a `https://engine.magnifytools.com/` (`ENGINE_URL` en
+  `client-detail-page.tsx`). Sin enlace profundo hasta que Engine acepte el
+  cliente en la URL. No añadas nada que lea datos de Engine.
+- **Columnas pendientes de retirar**: `clients.engine_project_id`,
+  `clients.engine_{content_count,keyword_count,avg_position,clicks_30d,
+  impressions_30d,metrics_synced_at,summary_data,alerts_data}` y
+  `projects.engine_project_id` siguen en la BD y en el ORM (P12 las exige), sin
+  lectores ni escritores ni API. Retirarlas es un paso de `retirement_schema`
+  (ver "Errores conocidos"): mejor quitarlas del ORM en un despliegue y hacer el
+  `DROP` en el siguiente, para que el contenedor viejo no falle en el relevo.
 
 ## Ciclo mensual de resúmenes (fase 1 Agency 2.0)
 - **Política por cliente** (`client_report_policies`): dos interruptores
@@ -452,8 +464,8 @@ admin_users, admin_settings
   propias e "Ir a" cualquier pantalla del menú.
 - **Alertas**: posponer con "Mañana a las 9", "El lunes a las 9" o "En una
   semana"; motivos frecuentes para descartar.
-- **Ficha del cliente**: "Panel" se llama "Horas y rentabilidad"; la pestaña
-  de Engine (congelado) está junto a Configuración, no en Resultados.
+- **Ficha del cliente**: "Panel" se llama "Horas y rentabilidad". Ya no hay
+  pestaña de Engine (un `?tab=seo` guardado abre la Vista general).
 - Acciones secundarias de una fila: `components/ui/action-menu.tsx` (menú
   "Más", fijo para que no lo recorte la tabla).
 
@@ -674,9 +686,8 @@ admin_users, admin_settings
   mensual y en el enlace del cliente (ver "Informe mensual: foto del mes"). Lo
   vigila `test_el_detalle_de_search_console_no_llega_a_la_ia`
   (`tests/test_gsc_detail.py`). Si lo cambias, cambia antes la política.
-- El PDF ya no es el de The Engine (congelado; el enlace se quitó el 21 oct
-  2026): ver "PDF del resumen". Su `report-data` tampoco se usa: traga errores
-  como ceros y no pondera la posición.
+- El PDF ya no es el de The Engine (retirado; el enlace se quitó el 21 oct
+  2026): ver "PDF del resumen".
 
 ## Search Console en vivo (MCP)
 - **Qué es**: `searchanalytics.query` de Google a demanda para cualquier periodo
@@ -824,8 +835,7 @@ admin_users, admin_settings
 
 - **Qué es**: pestaña "Control SEO" de la ficha (área Resultados, sólo si el
   cliente tiene `gsc_url`). Lee lo que importan los jobs `gsc` (totales) y
-  `gsc_detail` (consultas y páginas, 120 días). La pestaña de The Engine se
-  llama ahora "Engine" y conserva la clave `?tab=seo`.
+  `gsc_detail` (consultas y páginas, 120 días).
 - **API** (lectura de `clients`, mismo 404 que `/{id}/status`;
   `api/routes/client_seo.py` → `services/seo_control.py`):
   `GET /api/clients/{id}/seo?days=7|28` (totales, marca/sin marca/sin
@@ -1676,4 +1686,4 @@ cd mcp-server && .venv/bin/python -m pytest -q
 
 ---
 
-*Actualizado: 30 Oct 2026*
+*Actualizado: 28 Nov 2026*

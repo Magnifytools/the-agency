@@ -11,6 +11,12 @@
 > Desde este PR The Agency importa los leads por su cuenta cada día
 > (`services/ga4_leads.py`). Esto sólo trae lo que The Agency no puede pedir ya
 > a Google. Hacerlo ANTES de congelar y borrar el Supabase de Engine (fase 1).
+>
+> 28 nov 2026: The Engine está retirado (servicios parados, datos archivados) y
+> The Agency ya no tiene ningún código que lo llame. Los dos scripts siguen
+> aquí, sin depender de nada de Engine salvo su CSV, para repetir el import y
+> rellenar los meses que caducan (ver "Hueco con el tiempo"): usar el CSV
+> guardado o exportarlo de la copia archivada.
 
 ## 0. Antes de nada
 
