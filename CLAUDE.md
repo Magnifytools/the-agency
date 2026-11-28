@@ -297,9 +297,13 @@ admin_users, admin_settings
 - **Enlace a Engine** (la plataforma de contenidos, antes Anvil, que ocupa ahora
   engine.magnifytools.com; decisión de David del 22 oct: enlace por cliente, sin
   datos): "Abrir en Engine" en la cabecera de la ficha de todo cliente que no es
-  Antiguo, a `https://engine.magnifytools.com/` (`ENGINE_URL` en
-  `client-detail-page.tsx`). Sin enlace profundo hasta que Engine acepte el
-  cliente en la URL. No añadas nada que lea datos de Engine.
+  Antiguo, a `https://engine.magnifytools.com/?domain=<dominio registrable>`
+  (`ENGINE_URL` + `engineHref` en `client-detail-page.tsx`): Engine abre el
+  cliente cuya web es ese dominio y, si no hay ninguno, la portada. El dominio
+  sale de `gsc_url` o, sin ella, de `website` (`registrableDomain` en
+  `lib/domains.ts`: `sc-domain:fitgeneration.es` → `fitgeneration.es`,
+  `https://www.sage.com/es-es/` → `sage.com`, conserva `.com.es`/`.co.uk`); sin
+  ninguno, la portada sin parámetro. No añadas nada que lea datos de Engine.
 - **Columnas pendientes de retirar**: `clients.engine_project_id`,
   `clients.engine_{content_count,keyword_count,avg_position,clicks_30d,
   impressions_30d,metrics_synced_at,summary_data,alerts_data}` y

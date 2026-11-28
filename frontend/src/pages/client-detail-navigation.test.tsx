@@ -374,12 +374,32 @@ describe("client detail areas", () => {
     expect(screen.queryByRole("button", { name: /Engine/ })).not.toBeInTheDocument()
   })
 
-  it("links an active client to the new Engine home, without client data", async () => {
+  it("links an active client without a site to the new Engine home", async () => {
     show("ficha")
     const link = await screen.findByRole("link", { name: "Abrir en Engine" })
     expect(link).toHaveAttribute("href", "https://engine.magnifytools.com/")
     expect(link).toHaveAttribute("target", "_blank")
     expect(link).toHaveAttribute("rel", "noopener noreferrer")
+  })
+
+  it("opens the client in Engine by the registrable domain of its Search Console property", async () => {
+    mocks.summary.mockResolvedValue({
+      ...summary,
+      client: { ...summary.client, gsc_url: "sc-domain:fitgeneration.es", website: "https://otra-web.com/" },
+    })
+    show("ficha")
+    const link = await screen.findByRole("link", { name: "Abrir en Engine" })
+    expect(link).toHaveAttribute("href", "https://engine.magnifytools.com/?domain=fitgeneration.es")
+  })
+
+  it("falls back to the website when there is no Search Console property", async () => {
+    mocks.summary.mockResolvedValue({
+      ...summary,
+      client: { ...summary.client, gsc_url: null, website: "https://www.sage.com/es-es/" },
+    })
+    show("ficha")
+    const link = await screen.findByRole("link", { name: "Abrir en Engine" })
+    expect(link).toHaveAttribute("href", "https://engine.magnifytools.com/?domain=sage.com")
   })
 
   it("does not link a former client to Engine", async () => {

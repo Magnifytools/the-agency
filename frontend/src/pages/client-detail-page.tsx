@@ -33,6 +33,7 @@ import { FichaTab } from "@/components/clients/ficha-tab"
 import { useAuth } from "@/context/auth-context"
 import { clientKeys, holdedKeys, projectKeys, timeKeys } from "@/lib/query-keys"
 import { formatCurrency } from "@/lib/format"
+import { registrableDomain } from "@/lib/domains"
 import { TaskPanel } from "@/components/tasks/task-panel"
 import { ClientLifecycleButton, FormerClientNotice } from "@/components/clients/client-lifecycle"
 import { ClientOverview } from "@/components/clients/client-overview"
@@ -43,9 +44,18 @@ import { InvoiceStatusBadge } from "@/components/finance/invoice-status-badge"
 
 // Engine (antes Anvil) es la plataforma de ingeniería de contenidos que ocupa
 // ahora engine.magnifytools.com; no es The Engine, la app retirada el 28 nov 2026.
-// The Agency no lee nada de ella, sólo enlaza. Aún no acepta un cliente en la URL
-// (?client=), así que el enlace va a la portada.
+// The Agency no lee nada de ella, sólo enlaza. Con `?domain=` Engine abre el
+// cliente cuya web es ese dominio registrable (si no hay ninguno, la portada).
 const ENGINE_URL = "https://engine.magnifytools.com/"
+
+/** Enlace a Engine con el dominio de la propiedad de Search Console o de la web. */
+function engineHref(client: { gsc_url?: string | null; website?: string | null }): string {
+  const domain = registrableDomain(client.gsc_url) ?? registrableDomain(client.website)
+  if (!domain) return ENGINE_URL
+  const url = new URL(ENGINE_URL)
+  url.searchParams.set("domain", domain)
+  return url.toString()
+}
 
 function formatMinutes(m: number): string {
   const h = Math.floor(m / 60)
@@ -272,7 +282,7 @@ export default function ClientDetailPage() {
             {/* Sólo un enlace, sin datos (decisión de David, 22 oct 2026). */}
             {client.status !== "finished" && (
               <a
-                href={ENGINE_URL}
+                href={engineHref(client)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground hover:underline"
