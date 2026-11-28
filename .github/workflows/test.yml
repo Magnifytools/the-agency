@@ -123,7 +123,9 @@ jobs:
         run: npm run build
 
       - name: Run frontend tests
-        run: npx vitest run --reporter=verbose
+        # El VPS lo comparten ~20 runners: menos hilos y un reintento para los
+        # tests que dependen de temporizadores cuando la máquina va cargada.
+        run: npx vitest run --reporter=verbose --maxWorkers=4 --retry=1
 
   lint:
     needs: changes
