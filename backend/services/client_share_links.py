@@ -139,7 +139,8 @@ async def delivered_digests(db: AsyncSession, client_id: int) -> list[dict]:
         "html": render_email(content, tone=digest.tone, period_start=digest.period_start,
                              period_end=digest.period_end,
                              seo=await digest_seo_detail.seo_for_render(db, digest, may_compute=False),
-                             ga4=(digest.raw_context or {}).get("ga4")),
+                             ga4=(digest.raw_context or {}).get("ga4"),
+                             engine=(digest.raw_context or {}).get("engine")),
     } for digest, content, delivered_at in await _delivered_versions(db, client_id)]
 
 
