@@ -6,8 +6,8 @@ hasta el último día con datos finales de `gsc_site_sync` y los 28 anteriores).
 Nada se guarda aparte: la lista de clientes (y su orden), la incidencia
 ``client_seo_traffic_drop`` y el estado del cliente calculan lo mismo aquí.
 
-The Engine está congelado (21 oct 2026): nada de esto lee
-``Client.engine_summary_data``.
+The Engine se retiró (28 nov 2026): nada de esto lee sus columnas
+``Client.engine_*``.
 """
 from __future__ import annotations
 
