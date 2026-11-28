@@ -108,6 +108,8 @@ admin_users, admin_settings
   `SessionRenewalMiddleware`); el Bearer de la extensión y del MCP, no.
 - `DISCORD_WEBHOOK_URL` - Optional Discord webhook
 - `ANTHROPIC_API_KEY` - API key for Claude (weekly digests generation)
+- `ENGINE_INTEGRATION_URL` / `ENGINE_INTEGRATION_KEY` - Opcionales: integración v1
+  con Engine (ver "Engine v1"). Sin ellas, sus funciones se quedan apagadas con aviso.
 
 ## Weekly Digests (Claude AI)
 - Collector: `backend/services/digest_collector.py` — recopila datos crudos (tareas, comunicaciones, tiempo)
@@ -295,15 +297,16 @@ admin_users, admin_settings
   en Control SEO) y los scripts `import_engine_positions` / `import_engine_leads`
   (ver "Leads por landing"), que pueden repetirse con el CSV para rellenar meses.
 - **Enlace a Engine** (la plataforma de contenidos, antes Anvil, que ocupa ahora
-  engine.magnifytools.com; decisión de David del 22 oct: enlace por cliente, sin
-  datos): "Abrir en Engine" en la cabecera de la ficha de todo cliente que no es
-  Antiguo, a `https://engine.magnifytools.com/?domain=<dominio registrable>`
-  (`ENGINE_URL` + `engineHref` en `client-detail-page.tsx`): Engine abre el
+  engine.magnifytools.com): "Abrir en Engine" en la cabecera de la ficha de todo
+  cliente que no es Antiguo (`engineHref` en `lib/engine.ts`). Con el cliente
+  enlazado (Engine v1, abajo) va a su `engine_url`; sin enlace, a
+  `https://engine.magnifytools.com/?domain=<dominio registrable>`: Engine abre el
   cliente cuya web es ese dominio y, si no hay ninguno, la portada. El dominio
   sale de `gsc_url` o, sin ella, de `website` (`registrableDomain` en
   `lib/domains.ts`: `sc-domain:fitgeneration.es` → `fitgeneration.es`,
   `https://www.sage.com/es-es/` → `sage.com`, conserva `.com.es`/`.co.uk`); sin
-  ninguno, la portada sin parámetro. No añadas nada que lea datos de Engine.
+  ninguno, la portada sin parámetro. Los datos de Engine sólo entran por la
+  integración v1; nada de The Engine.
 - **Columnas pendientes de retirar**: `clients.engine_project_id`,
   `clients.engine_{content_count,keyword_count,avg_position,clicks_30d,
   impressions_30d,metrics_synced_at,summary_data,alerts_data}` y
@@ -311,6 +314,43 @@ admin_users, admin_settings
   lectores ni escritores ni API. Retirarlas es un paso de `retirement_schema`
   (ver "Errores conocidos"): mejor quitarlas del ORM en un despliegue y hacer el
   `DROP` en el siguiente, para que el contenedor viejo no falle en el relevo.
+
+## Engine v1 (integración con engine.magnifytools.com, 28 nov 2026)
+- **Qué es**: decisión de David: The Agency = lista maestra de clientes, Engine =
+  trabajo SEO. The Agency llama a Engine (pull) en `/api/integration/v1` con
+  `X-Engine-Integration-Key`. Contrato, piezas y decisiones en
+  `docs/integracion-engine-v1.md`. No es The Engine (retirado, arriba).
+- **Configuración**: `ENGINE_INTEGRATION_URL` + `ENGINE_INTEGRATION_KEY`,
+  opcionales. Sin alguna: job en pausa con el motivo, la tarjeta y Ajustes lo
+  dicen, lo que llama a Engine da 503 `engine_not_configured`; nunca un 500.
+- **Cliente HTTP**: `services/engine_integration.py` (httpx, 15 s, valida
+  `schema == "engine-integration-v1"`, sólo enlaces http(s), un `null` de Engine
+  es `None`, nunca cero). En los tests nunca sale a la red: `_no_real_engine` en
+  `tests/conftest.py`; para simularlo, `tests/engine_fake.FakeEngine`.
+- **Enlace**: `clients.engine_client_id` (uuid único) + `clients.engine_url`
+  (migración `engine_integration_v1`). Ajustes → «Cliente en Engine»
+  (`client-engine-link-card.tsx`): selector de `GET /api/engine-v1/clients` que
+  sugiere por dominio registrable, «Crear en Engine», «Cambiar», «Desenlazar».
+  Escritura de `clients`. Se escribe con `update()`: fuera del Deshacer.
+- **Foto**: `client_engine_snapshots` (resumen saneado, `open_alerts`,
+  `alert_sources`, `fetched_at`) + `client_engine_alerts` (hijas, cascada). Se
+  guardan en una transacción o no se tocan (`engine_sync.store_snapshot`, con
+  `FOR UPDATE` sobre el enlace). Las alertas se FUSIONAN por `id`: una que deja de
+  venir no se cierra (corte de 200, fuentes `unavailable`); sólo `resolved_at`.
+  Alertas con `min_severity=medium`. 503 `engine_integration_migration_pending`
+  = integración no disponible: la pasada se salta con aviso. Job `engine_v1`, **lock 23**, cada 6 h, sólo clientes activos
+  enlazados; «Actualizar» en la tarjeta «SEO · Engine» de la ficha
+  (`engine-seo-card.tsx`, `POST /api/clients/{id}/engine/refresh`, 6/min).
+- **Incidencia `engine_alert`** (`services/incident_engine_conditions.py`): una
+  por alerta abierta, clave `engine_alert:client:{id}:{alert_id}` (dedupe por el
+  `id` de Engine), se resuelve con `resolved_at`, al desenlazar o al pasar a
+  Antiguo (nunca por ausencia). Huella con `detected_at` y severidad (`high` → crítica).
+  Destinatarios como la caída de tráfico SEO. La abre el job `incidents`.
+- **Resumen semanal**: bloque «SEO (Engine)» (`services/digest_engine.py`,
+  `raw_context["engine"]`, `include_engine`) sólo en semanas lunes-domingo, con
+  foto de ≤ 8 días; cifras agregadas pintadas por el código, la IA no lo recibe.
+  `ClientEngineAlert`/`client_engine_alerts`/`engine_integration` están en
+  `_FORBIDDEN` (`tests/test_gsc_detail.py`).
 
 ## Ciclo mensual de resúmenes (fase 1 Agency 2.0)
 - **Política por cliente** (`client_report_policies`): dos interruptores

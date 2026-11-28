@@ -20,6 +20,7 @@ Los administradores pueden consultar **Ajustes → Procesos programados**. El pa
 | Calendar | 15 minutos | Google configurado y avisos habilitados |
 | Retención | 24 horas | Siempre |
 | Clasificación de Inbox | 30 segundos; hasta 5 notas | Siempre; sólo pendientes de usuarios activos |
+| Resumen SEO de Engine (`engine_v1`, lock 23) | 6 horas; reintento a los 30 minutos | `ENGINE_INTEGRATION_URL` y `ENGINE_INTEGRATION_KEY`; sólo clientes activos enlazados |
 
 Cada barrido, salvo entregas, adquiere un advisory lock de sesión exclusivo por proceso y comprueba después su próxima fecha durable. La segunda instancia no repite un ciclo que acaba de terminar. Un heartbeat verifica que la misma conexión sigue manteniendo el lock; si lo pierde, cancela el trabajo. El cierre cancela todos los workers aunque uno haya fallado previamente y libera sus conexiones.
 
@@ -30,6 +31,8 @@ Los ciclos tienen un límite: cinco minutos por defecto, quince para Holded y di
 Entregas conserva sus leases, `SKIP LOCKED`, fencing y recibos de cada intento. Su observación de salud se escribe como máximo cada 30 segundos en ciclos correctos, e inmediatamente ante fallo del worker. Un error al guardar esta observación no vuelve a enviar contenido. Recurrencias y avisos conservan sus identidades de ocurrencia y sus transacciones de negocio.
 
 El job `engine` (sincronización con The Engine, lock 3) se retiró el 28 nov 2026 junto con The Engine; su lock no se reutiliza.
+
+El job `engine_v1` (integración v1 con Engine, la plataforma de engine.magnifytools.com; ver `docs/integracion-engine-v1.md`) usa el lock 23, no el 3. Cada 6 horas pide a Engine el resumen y las alertas de cada cliente activo enlazado y guarda la foto de cada uno en una transacción (o todo o nada: si falla una de las dos respuestas, se queda la foto anterior). Las alertas se fusionan por su `id`: una alerta que deja de venir no se cierra; sólo la cierra su `resolved_at`. Si Engine responde que su integración no está lista (`engine_integration_migration_pending`), la pasada se salta con un aviso, sin fallar. Un cliente que falla no para al resto: el ciclo termina con `partial_failure`, o con `provider_unavailable` si fallan todos. Sin URL o sin clave el proceso aparece en pausa con el motivo y, si se llamara igualmente, se salta con un aviso en el log, sin fallar. Las incidencias `engine_alert` no las abre este job: las saca de las alertas guardadas la revisión de alertas accionables. La ficha del cliente tiene además un botón «Actualizar» que hace lo mismo para ese cliente (6 por persona y minuto).
 
 ## Resultados parciales y límites
 
