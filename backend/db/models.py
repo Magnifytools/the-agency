@@ -407,6 +407,11 @@ class Client(UTCTimestampMixin, Base):
     billing_day = Column(Integer, nullable=True)  # 1-28
     next_invoice_date = Column(Date, nullable=True)
     last_invoiced_date = Column(Date, nullable=True)
+    # The Engine (retirado el 28 nov 2026): ``engine_project_id`` y los
+    # ``engine_*`` de abajo ya no tienen lectores ni escritores. Siguen en el ORM
+    # porque P12 los exige en la BD; TODO: retirarlos con un paso de
+    # ``retirement_schema`` (quitar del ORM en un despliegue y hacer el DROP en
+    # el siguiente, para que el contenedor viejo no falle durante el relevo).
     engine_project_id = Column(Integer, nullable=True)
     # ``vigil_slug`` (y la tabla ``vigil_summary``) siguen en la BD pero fuera del
     # ORM desde la fase 3b de Vigil; se borran en la 3c (docs/vigil-migration.md).
@@ -419,7 +424,7 @@ class Client(UTCTimestampMixin, Base):
     intermediary_name = Column(String(200), nullable=True)
     is_intermediary_deal = Column(Boolean, nullable=False, default=False)
     # Revenue intelligence
-    # Engine cached metrics (synced periodically)
+    # Copia de las métricas de The Engine (retirado; sin uso, ver arriba)
     engine_content_count = Column(Integer, nullable=True)
     engine_keyword_count = Column(Integer, nullable=True)
     engine_avg_position = Column(Float, nullable=True)
@@ -486,6 +491,7 @@ class Project(UTCTimestampMixin, Base):
     ga4_property_id = Column(String(50), nullable=True)
     is_recurring = Column(Boolean, nullable=False, default=False)
     requires_task_review = Column(Boolean, nullable=False, default=False, server_default="false")
+    # The Engine (retirado): sin uso, pendiente de la misma retirada que clients.engine_*.
     engine_project_id = Column(Integer, nullable=True)
     # Pricing & scope
     pricing_model = Column(String(20), nullable=True)  # monthly, per_piece, hourly, project

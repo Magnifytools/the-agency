@@ -62,8 +62,8 @@ _RANK = {"no_data": 0, "ok": 1, "watch": 2, "act": 3}
 
 # Ventana del tráfico: `seo_window` (28 días) de `seo_control`, vía `seo_traffic`:
 # la misma que Control SEO, el semáforo de la lista y la incidencia de caída.
-# Sin propiedad de Search Console no hay señal de tráfico: The Engine está
-# congelado desde el 21 oct 2026 y ya no hace de respaldo.
+# Sin propiedad de Search Console no hay señal de tráfico: The Engine (retirado
+# el 28 nov 2026) ya no hace de respaldo.
 # Días de margen para enviar un resumen tras cerrar su periodo.
 DIGEST_GRACE_DAYS = 5
 OVERDUE_ACT = 3

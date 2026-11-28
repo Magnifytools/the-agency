@@ -100,7 +100,7 @@ async def test_only_real_drops_on_active_clients_with_own_data_raise_a_condition
         await _client(db_session, (400, 1000), is_internal=True),
         await _client(db_session, None),                             # propiedad sin datos
         await _client(db_session, None, gsc_url=None),
-        # The Engine está congelado: su resumen ya no abre incidencias.
+        # The Engine se retiró: lo que quede en sus columnas no abre incidencias.
         await _client(db_session, None, gsc_url=None, engine_project_id=7, engine_summary_data=ENGINE_DROP),
     ]:
         await _own(db_session, client, owner)

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
-import { clientsApi, engineApi, ga4Api, gscApi } from "@/lib/api"
+import { clientsApi, ga4Api, gscApi } from "@/lib/api"
 import { ga4ErrorLabel, parseLeadEvents } from "@/lib/ga4"
 import { formatDay, gscErrorLabel } from "@/lib/gsc"
 import type { Client } from "@/lib/types"
@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { BarChart3, Search, Save, Globe, Target } from "lucide-react"
+import { BarChart3, Search, Save, Target } from "lucide-react"
 import { getErrorMessage } from "@/lib/utils"
 import { useAuth } from "@/context/auth-context"
 import { invalidateClientChange } from "@/lib/query-keys"
@@ -38,9 +38,6 @@ export function ClientSettingsTab({ client, focus = null }: Props) {
   const qc = useQueryClient()
   const [ga4, setGa4] = useState(client.ga4_property_id ?? "")
   const [gsc, setGsc] = useState(client.gsc_url ?? "")
-  const [engineProjectId, setEngineProjectId] = useState(
-    client.engine_project_id?.toString() ?? ""
-  )
   const savedBrandTerms = client.brand_terms ?? []
   const [brandTerms, setBrandTerms] = useState<string[]>(savedBrandTerms)
   const brandTermsDirty = brandTerms.join("\n") !== savedBrandTerms.join("\n")
@@ -51,17 +48,8 @@ export function ClientSettingsTab({ client, focus = null }: Props) {
   const isDirty =
     ga4 !== (client.ga4_property_id ?? "") ||
     gsc !== (client.gsc_url ?? "") ||
-    engineProjectId !== (client.engine_project_id?.toString() ?? "") ||
     brandTermsDirty ||
     leadEventsDirty
-
-  const { data: engineProjects = [] } = useQuery({
-    queryKey: ["engine-projects"],
-    queryFn: () => engineApi.listProjects(),
-    staleTime: 5 * 60_000,
-    retry: false,
-    enabled: isAdmin,
-  })
 
   const updateMut = useMutation({
     mutationFn: () =>
@@ -72,7 +60,6 @@ export function ClientSettingsTab({ client, focus = null }: Props) {
         ...(brandTermsDirty ? { brand_terms: brandTerms } : {}),
         // Igual: sólo si cambian. El servidor valida los nombres.
         ...(leadEventsDirty ? { ga4_lead_events: parseLeadEvents(leadEvents) } : {}),
-        ...(isAdmin ? { engine_project_id: engineProjectId.trim() ? parseInt(engineProjectId) : null } : {}),
       }),
     onSuccess: () => {
       void invalidateClientChange(qc, [client.id])
@@ -203,41 +190,6 @@ export function ClientSettingsTab({ client, focus = null }: Props) {
               gscDraft={gsc}
             />
             </div>
-
-            {/* Engine Integration */}
-            {isAdmin && <div>
-              <Label className="flex items-center gap-1.5">
-                <Globe className="h-3.5 w-3.5 text-muted-foreground" />
-                Proyecto Engine
-              </Label>
-              {engineProjects.length > 0 ? (
-                <select
-                  value={engineProjectId}
-                  onChange={(e) => setEngineProjectId(e.target.value)}
-                  className="mt-1 w-full border border-input bg-background text-foreground rounded-md px-3 py-2 text-sm"
-                  disabled={!canWriteClients}
-                >
-                  <option value="">Sin vincular</option>
-                  {engineProjects.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name} ({p.domain})
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <Input
-                  type="number"
-                  value={engineProjectId}
-                  onChange={(e) => setEngineProjectId(e.target.value)}
-                  placeholder="ID del proyecto en Engine"
-                  className="mt-1"
-                  disabled={!canWriteClients}
-                />
-              )}
-              <p className="text-[11px] text-muted-foreground mt-1">
-                Vincula este cliente con un proyecto de The Engine para ver metricas SEO
-              </p>
-            </div>}
 
             {canWriteClients && <div className="flex justify-end">
               <Button type="submit" disabled={!isDirty || updateMut.isPending} size="sm">

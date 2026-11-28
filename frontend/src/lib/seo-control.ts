@@ -1,3 +1,4 @@
+import { registrableLength, siteHostParts } from "@/lib/domains"
 import { gscErrorLabel } from "@/lib/gsc"
 import type { SeoControlStatus, SeoPageGroup } from "@/lib/types"
 
@@ -35,26 +36,11 @@ export function brandTermProblem(term: string, current: string[]): string | null
 
 const LEGAL_SUFFIXES = /\b(s\.?\s?l\.?\s?u?\.?|s\.?\s?a\.?|s\.?\s?c\.?|slp|sociedad limitada|inc\.?|ltd\.?|llc|gmbh)\s*$/i
 
-const SECOND_LEVEL = new Set(["com", "co", "org", "net", "gob", "gov", "edu", "ac", "nom"])
-
 function domainLabel(value: string | null | undefined): string | null {
-  const raw = value?.trim()
-  if (!raw) return null
-  const host = raw.startsWith("sc-domain:")
-    ? raw.slice("sc-domain:".length)
-    : (() => {
-        try {
-          return new URL(/^https?:\/\//.test(raw) ? raw : `https://${raw}`).hostname
-        } catch {
-          return null
-        }
-      })()
-  if (!host) return null
-  const parts = host.toLowerCase().replace(/^www\./, "").split(".").filter(Boolean)
+  const parts = siteHostParts(value)
   if (parts.length === 0) return null
   // ejemplo.com → ejemplo; ejemplo.com.es / ejemplo.co.uk → ejemplo
-  const secondLevel = parts.length > 2 && SECOND_LEVEL.has(parts[parts.length - 2])
-  const label = parts[Math.max(parts.length - (secondLevel ? 3 : 2), 0)]
+  const label = parts[parts.length - registrableLength(parts)]
   return label.replace(/[-_]+/g, " ").trim() || null
 }
 

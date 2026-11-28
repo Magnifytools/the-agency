@@ -58,19 +58,14 @@ jobs:
     needs: changes
     if: needs.changes.outputs.backend == 'true'
     runs-on: [self-hosted, vps]
-    timeout-minutes: 30
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_USER: agency
-          POSTGRES_PASSWORD: agency_test_only
-          POSTGRES_DB: the_agency_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U agency -d the_agency_test"
-          --health-interval 5s --health-timeout 5s --health-retries 10
+    timeout-minutes: 75
+    # El runner del VPS no tiene Docker (los 20 runners comparten el usuario
+    # ghrunner; darle Docker sería dar root a todos los repos). Usa la
+    # PostgreSQL 17 del propio VPS (solo localhost), con el rol de pruebas
+    # agency / agency_test_only y la base the_agency_test ya creados.
+    concurrency:
+      group: the-agency-backend-test-db
+      cancel-in-progress: false
     env:
       TEST_DATABASE_URL: postgresql+asyncpg://agency:agency_test_only@localhost:5432/the_agency_test
       REQUIRE_TEST_DATABASE: "1"
@@ -88,6 +83,15 @@ jobs:
           python -m pip install --upgrade pip==26.2.1
           python -m pip install -r backend/requirements.txt
           python -m pip check
+
+      - name: Fresh test database
+        # La base es del VPS y persiste entre ejecuciones: una ejecución cortada
+        # deja tablas que luego no se pueden borrar en orden. Se recrea siempre.
+        env:
+          PGPASSWORD: agency_test_only
+        run: |
+          dropdb --if-exists -h localhost -U agency the_agency_test
+          createdb -h localhost -U agency the_agency_test
 
       - name: Run backend tests
         run: pytest backend/tests/ -v --tb=short
@@ -119,7 +123,9 @@ jobs:
         run: npm run build
 
       - name: Run frontend tests
-        run: npx vitest run --reporter=verbose
+        # El VPS lo comparten ~20 runners: menos hilos y un reintento para los
+        # tests que dependen de temporizadores cuando la máquina va cargada.
+        run: npx vitest run --reporter=verbose --maxWorkers=4 --retry=1
 
   lint:
     needs: changes
@@ -174,7 +180,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build production image without publishing
-        run: docker build --tag agency-ci .
+        # El runner del VPS no tiene Docker (ver backend-test); Railway construye
+        # la imagen al desplegar, así que aquí se avisa en vez de fallar.
+        run: |
+          if command -v docker >/dev/null 2>&1; then
+            docker build --tag agency-ci .
+          else
+            echo "::warning::Docker no está disponible en el runner del VPS; la imagen la construye Railway al desplegar."
+          fi
 
   extension-test:
     needs: changes

@@ -16,12 +16,11 @@ from backend.tests.integration.concurrency import HANG_TIMEOUT
 pytestmark = pytest.mark.integration
 
 
-def _due_today(today: date) -> dict:
-    """Regla cuya repetición cae hoy: semanal en el día laborable de hoy. La
-    mensual con ``today.day`` no vale los días 29-31 (sólo admite 1-28)."""
-    if today.weekday() < 5:
-        return {"recurrence_pattern": "weekly", "recurrence_day": today.weekday()}
-    return {"recurrence_pattern": "monthly", "recurrence_day": today.day}
+# Día de generación fijo y laborable (lunes). En sábado y domingo el generador
+# no crea nada: la fecha que cae en fin de semana se trabaja el lunes. Con
+# ``date.today()`` estos tests fallaban todos los fines de semana.
+WORKDAY = date(2026, 9, 21)
+DUE_ON_WORKDAY = {"recurrence_pattern": "weekly", "recurrence_day": WORKDAY.weekday()}
 
 
 async def test_preview_is_read_only_and_pause_round_trip(admin_client, db_session):
@@ -140,11 +139,11 @@ async def test_pause_resume_reconciles_only_today_without_backfill(admin_client,
 
 
 async def test_generator_is_idempotent_and_inherits_creator(admin_client, db_session):
-    today = date.today()
+    today = WORKDAY
     created = await admin_client.post("/api/tasks", json={
         "title": "Plantilla materializable",
         "is_recurring": True,
-        **_due_today(today),
+        **DUE_ON_WORKDAY,
         "recurrence_end_date": today.isoformat(),
     })
     assert created.status_code == 201, created.text
@@ -180,10 +179,10 @@ async def test_distinct_occurrences_can_be_rescheduled_to_same_day(admin_client,
 
 
 async def test_deleting_materialized_template_is_actionable(admin_client, db_session):
-    today = date.today()
+    today = WORKDAY
     response = await admin_client.post("/api/tasks", json={
         "title": "Plantilla con historial", "is_recurring": True,
-        **_due_today(today),
+        **DUE_ON_WORKDAY,
     })
     template_id = response.json()["id"]
     await generate_recurring_instances(db_session, target_date=today)
@@ -193,10 +192,10 @@ async def test_deleting_materialized_template_is_actionable(admin_client, db_ses
 
 
 async def test_deleting_generated_child_does_not_regenerate_consumed_date(admin_client, db_session):
-    today = date.today()
+    today = WORKDAY
     response = await admin_client.post("/api/tasks", json={
         "title": "Plantilla con recibo", "is_recurring": True,
-        **_due_today(today),
+        **DUE_ON_WORKDAY,
     })
     template_id = response.json()["id"]
     assert await generate_recurring_instances(db_session, target_date=today) == 1
@@ -218,10 +217,10 @@ async def test_deleting_generated_child_does_not_regenerate_consumed_date(admin_
 
 
 async def test_undo_generated_child_relinks_receipt_and_keeps_same_identity(admin_client, db_session):
-    today = date.today()
+    today = WORKDAY
     created = await admin_client.post("/api/tasks", json={
         "title": "Undo occurrence", "is_recurring": True,
-        **_due_today(today),
+        **DUE_ON_WORKDAY,
     })
     template_id = created.json()["id"]
     await generate_recurring_instances(db_session, target_date=today)
@@ -251,10 +250,10 @@ async def test_undo_generated_child_relinks_receipt_and_keeps_same_identity(admi
 
 
 async def test_undo_refuses_receipt_linked_to_different_task_before_marking_undone(admin_client, db_session):
-    today = date.today()
+    today = WORKDAY
     created = await admin_client.post("/api/tasks", json={
         "title": "Undo conflict", "is_recurring": True,
-        **_due_today(today),
+        **DUE_ON_WORKDAY,
     })
     template_id = created.json()["id"]
     await generate_recurring_instances(db_session, target_date=today)
@@ -284,10 +283,10 @@ async def test_undo_refuses_receipt_linked_to_different_task_before_marking_undo
 
 
 async def test_legacy_child_observed_today_gets_receipt_without_identity_rewrite(admin_client, db_session):
-    today = date.today()
+    today = WORKDAY
     template = Task(
         title="Legacy template", status=TaskStatus.pending, is_recurring=True,
-        **_due_today(today),
+        **DUE_ON_WORKDAY,
     )
     db_session.add(template)
     await db_session.flush()
@@ -345,10 +344,10 @@ async def test_paused_invalid_and_inactive_scope_templates_do_not_generate(db_se
 
 
 async def test_bulk_delete_template_with_receipt_returns_recurrence_reason(admin_client, db_session):
-    today = date.today()
+    today = WORKDAY
     created = await admin_client.post("/api/tasks", json={
         "title": "Bulk protected", "is_recurring": True,
-        **_due_today(today),
+        **DUE_ON_WORKDAY,
     })
     template_id = created.json()["id"]
     await generate_recurring_instances(db_session, target_date=today)
