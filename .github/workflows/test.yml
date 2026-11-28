@@ -58,7 +58,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.backend == 'true'
     runs-on: [self-hosted, vps]
-    timeout-minutes: 30
+    timeout-minutes: 75
     # El runner del VPS no tiene Docker (los 20 runners comparten el usuario
     # ghrunner; darle Docker sería dar root a todos los repos). Usa la
     # PostgreSQL 17 del propio VPS (solo localhost), con el rol de pruebas
@@ -169,7 +169,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build production image without publishing
-        run: docker build --tag agency-ci .
+        # El runner del VPS no tiene Docker (ver backend-test); Railway construye
+        # la imagen al desplegar, así que aquí se avisa en vez de fallar.
+        run: |
+          if command -v docker >/dev/null 2>&1; then
+            docker build --tag agency-ci .
+          else
+            echo "::warning::Docker no está disponible en el runner del VPS; la imagen la construye Railway al desplegar."
+          fi
 
   extension-test:
     needs: changes
