@@ -7,8 +7,10 @@ cliente de Engine de la foto.
 
 - **Deduplicada por el ``id`` de Engine**: clave
   ``engine_alert:client:{client_id}:{alert_id}``. Repetir el job no duplica.
-- **Se resuelve sola** cuando Engine la devuelve con ``resolved_at``, cuando deja
-  de venir (pasados sus 30 días), al desenlazar el cliente o al pasarlo a Antiguo.
+- **Se resuelve sola** cuando Engine la devuelve con ``resolved_at``, al
+  desenlazar el cliente o al pasarlo a Antiguo. NUNCA porque deje de venir en una
+  respuesta (el listado se corta en 200 y una fuente puede venir
+  ``unavailable``): ``engine_sync`` fusiona las alertas y conserva las que faltan.
 - **Huella** = clave + ``detected_at`` + severidad: un descarte vale mientras dure
   ESA alerta; si Engine la vuelve a detectar o sube de severidad, vuelve a avisar.
 - **Severidad**: ``high`` → crítica; cualquier otra (``medium``…) → aviso.

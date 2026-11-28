@@ -64,9 +64,10 @@ async def _own(db, client, user, status=ProjectStatus.active):
     await db.flush()
 
 
-async def _store(db, client, alerts, *, engine_id=FIT, summary=None, truncated=False):
-    batch = AlertBatch(tuple(parse_alert(a) for a in alerts), truncated)
-    return await engine_sync.store_snapshot(db, client.id, UUID(engine_id), summary or {"period": {"days": 30}}, batch)
+async def _store(db, client, alerts, *, engine_id=FIT, summary=None, truncated=False, sources=(), now=None):
+    batch = AlertBatch(tuple(parse_alert(a) for a in alerts), truncated, tuple(sources))
+    return await engine_sync.store_snapshot(db, client.id, UUID(engine_id), summary or {"period": {"days": 30}},
+                                            batch, now=now)
 
 
 async def _snapshot(db, client_id):
@@ -126,6 +127,7 @@ async def test_enlazar_guarda_el_enlace_y_trae_la_primera_foto(admin_client, db_
     assert view["linked"] and view["engine_client_id"] == FIT
     assert view["engine_url"] == f"https://engine.magnifytools.com/?client={FIT}"
     assert view["snapshot"]["open_alerts"] == 1
+    assert view["snapshot"]["alert_sources_unavailable"] == []
     assert view["snapshot"]["summary"]["inventory"]["urls_total"] == 2766
     assert [a["id"] for a in view["snapshot"]["alerts"]] == ["decay:1"]
     assert fake.calls() == [f"PUT /api/integration/v1/clients/{FIT}/link",
@@ -251,18 +253,45 @@ async def test_un_desenlace_a_mitad_de_la_peticion_gana(db_session):
     assert await _snapshot(db_session, client.id) is None
 
 
-async def test_el_corte_de_200_no_cierra_alertas_antiguas_que_se_quedaron_fuera(db_session):
+async def test_una_alerta_que_deja_de_venir_no_se_cierra_solo_resolved_at_cierra(db_session):
+    """Petición del lado Engine: el listado se corta en 200 y una fuente puede no
+    estar disponible, así que la ausencia nunca cierra; sólo ``resolved_at``."""
     client = await _client(db_session, engine_client_id=FIT_ID)
-    await _store(db_session, client, [
-        alert_json("decay:antigua", detected_at="2026-10-01T00:00:00Z"),
-        alert_json("decay:cerrada", detected_at="2026-11-27T23:00:00Z"),
-    ])
-    page = [alert_json(f"decay:{n}", detected_at=f"2026-11-{20 + n % 7:02d}T00:00:00Z") for n in range(200)]
-    await _store(db_session, client, page, truncated=True)
+    await _store(db_session, client, [alert_json("decay:1"), alert_json("crawl:2", type="crawl_errors")])
+    # Pasada cortada y con la fuente de rastreo caída: no vienen ninguna de las dos.
+    await _store(db_session, client, [alert_json(f"decay:n{n}") for n in range(3)], truncated=True,
+                 sources=[("crawl_errors", "unavailable"), ("decay_drop", "ok")])
+    rows = {r.alert_id: r for r in (await db_session.execute(
+        select(ClientEngineAlert).execution_options(populate_existing=True))).scalars()}
+    assert {"decay:1", "crawl:2"} <= set(rows) and rows["crawl:2"].resolved_at is None
+    snapshot = await _snapshot(db_session, client.id)
+    assert snapshot.open_alerts == 5 and snapshot.alert_sources["crawl_errors"] == "unavailable"
+    # Engine la manda resuelta: se cierra; vuelve abierta con el mismo id: se reabre.
+    await _store(db_session, client, [alert_json("decay:1", resolved_at="2026-11-28T09:00:00Z")])
+    assert (await _snapshot(db_session, client.id)).open_alerts == 4
+    await _store(db_session, client, [alert_json("decay:1")])
+    assert (await _snapshot(db_session, client.id)).open_alerts == 5
+
+
+async def test_las_resueltas_que_ya_no_vienen_se_borran_a_los_30_dias(db_session):
+    client = await _client(db_session, engine_client_id=FIT_ID)
+    await _store(db_session, client, [alert_json("decay:vieja", resolved_at="2026-10-01T00:00:00Z"),
+                                      alert_json("decay:reciente", resolved_at="2026-11-20T00:00:00Z")],
+                 now=datetime(2026, 11, 1, tzinfo=UTC))
+    await _store(db_session, client, [], now=datetime(2026, 11, 28, tzinfo=UTC))
     ids = set((await db_session.execute(select(ClientEngineAlert.alert_id))).scalars())
-    assert "decay:antigua" in ids        # más antigua que la última recibida: puede estar fuera del corte
-    assert "decay:cerrada" not in ids    # dentro del rango recibido y no está: ya no existe
-    assert (await _snapshot(db_session, client.id)).open_alerts == 201
+    assert ids == {"decay:reciente"}
+
+
+async def test_si_la_integracion_de_engine_no_esta_lista_el_job_se_salta_la_pasada(db_session, fake, caplog):
+    await _client(db_session, engine_client_id=FIT_ID)
+    await _client(db_session, engine_client_id=SAGE_ID)
+    fake.summary[FIT] = (503, {"detail": "engine_integration_migration_pending"})
+    with caplog.at_level("WARNING"):
+        result = await engine_sync.sync_all(_shared(db_session))
+    assert (result.status, result.synced, result.failed) == ("unavailable", 0, 0)
+    assert len(fake.requests) == 1  # no insiste con el resto
+    assert "engine_integration_migration_pending" in caplog.text
 
 
 # ── Incidencias ──────────────────────────────────────────────────────────────
@@ -287,6 +316,9 @@ async def test_las_alertas_abren_incidencias_deduplicadas_y_se_cierran_solas(db_
 
     # El job vuelve a pasar con lo mismo: ni duplica ni cambia nada.
     await _store(db_session, client, alerts)
+    assert await reconcile_recipient(db_session, owner.id, now=NOW) == {"created": 0, "changed": 0}
+    # Una pasada sin ellas (corte, fuente caída…) tampoco las cierra.
+    await _store(db_session, client, [], sources=[("decay_drop", "unavailable")])
     assert await reconcile_recipient(db_session, owner.id, now=NOW) == {"created": 0, "changed": 0}
 
     # Engine la devuelve resuelta: se cierra; la otra sigue abierta.

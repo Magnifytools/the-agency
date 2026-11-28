@@ -5,14 +5,17 @@
   Engine). Quitar el enlace borra la foto y sus alertas (en cascada), así que
   las incidencias ``engine_alert`` se resuelven en la siguiente revisión.
 - Foto: ``summary`` + ``alerts`` de Engine para un cliente. Se guarda sólo si
-  las DOS respuestas llegan y son válidas, en una transacción que sustituye la
-  fila de ``client_engine_snapshots`` y todas sus ``client_engine_alerts``; si
-  algo falla, se queda la foto anterior intacta (como hacía el job antiguo).
-  Antes de escribir se comprueba con ``FOR UPDATE`` que el cliente sigue
-  enlazado al mismo cliente de Engine: un desenlace a mitad de la petición gana.
-- Engine corta las alertas en 200 (por ``detected_at`` desc). Si llega el
-  máximo, las alertas abiertas guardadas más antiguas que la última recibida se
-  conservan: pueden haberse quedado fuera del corte y no se dan por cerradas.
+  las DOS respuestas llegan y son válidas, en una transacción; si algo falla, se
+  queda la foto anterior intacta (como hacía el job antiguo). Antes de escribir
+  se comprueba con ``FOR UPDATE`` que el cliente sigue enlazado al mismo cliente
+  de Engine: un desenlace a mitad de la petición gana.
+- Alertas: se FUSIONAN, no se sustituyen. Cada alerta recibida se inserta o
+  actualiza por su ``id`` (también ``resolved_at``); una alerta guardada que no
+  viene en la respuesta se queda como estaba. Una incidencia sólo se cierra
+  porque Engine manda ``resolved_at``, nunca por ausencia: el listado se corta en
+  200 y una fuente puede venir ``unavailable``/``migration_pending`` (petición
+  expresa del lado Engine). Las resueltas hace más de 30 días que ya no vienen se
+  borran (Engine deja de mandarlas a los 30 días).
 
 Las incidencias no se abren aquí: las saca la revisión de incidencias
 (``services/incident_engine_conditions.py``) de las alertas guardadas.
@@ -21,10 +24,10 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -36,6 +39,8 @@ logger = logging.getLogger(__name__)
 
 # Lo que enseña la ficha: las alertas abiertas más recientes.
 OPEN_ALERTS_IN_VIEW = 5
+# Engine devuelve las resueltas "durante al menos 30 días"; luego se borran aquí.
+RESOLVED_RETENTION = timedelta(days=30)
 
 
 class LinkConflict(Exception):
@@ -85,7 +90,7 @@ async def store_snapshot(
     db: AsyncSession, client_id: int, engine_client_id: UUID, summary: dict, batch: AlertBatch,
     *, now: datetime | None = None,
 ) -> bool:
-    """Sustituye la foto y sus alertas en la transacción de ``db`` y hace commit.
+    """Sustituye la foto, fusiona sus alertas en la transacción de ``db`` y hace commit.
 
     False (sin tocar nada) si el cliente ya no está enlazado a ``engine_client_id``.
     """
@@ -96,27 +101,29 @@ async def store_snapshot(
     if locked is None:
         await db.rollback()
         return False
-    rows = [_alert_row(client_id, alert) for alert in batch.alerts]
-    if batch.truncated and batch.alerts:
-        received = {alert.id for alert in batch.alerts}
-        oldest = min(alert.detected_at for alert in batch.alerts)
-        kept = (await db.execute(select(*ClientEngineAlert.__table__.c).join(
-            ClientEngineSnapshot, ClientEngineSnapshot.client_id == ClientEngineAlert.client_id,
-        ).where(
-            ClientEngineAlert.client_id == client_id,
-            ClientEngineSnapshot.engine_client_id == engine_client_id,
-            ClientEngineAlert.resolved_at.is_(None),
-            ClientEngineAlert.detected_at < oldest,
-        ))).mappings().all()
-        rows += [dict(row) for row in kept if row["alert_id"] not in received]
-    open_alerts = sum(1 for row in rows if row["resolved_at"] is None)
-    values = {"engine_client_id": engine_client_id, "summary": summary, "open_alerts": open_alerts, "fetched_at": now}
-    await db.execute(pg_insert(ClientEngineSnapshot).values(client_id=client_id, **values).on_conflict_do_update(
-        index_elements=[ClientEngineSnapshot.client_id], set_=values,
-    ))
-    await db.execute(delete(ClientEngineAlert).where(ClientEngineAlert.client_id == client_id))
+    rows = [{**_alert_row(client_id, alert), "last_seen_at": now} for alert in batch.alerts]
+    sources = dict(batch.sources)
+    if batch.truncated or any(state != "ok" for state in sources.values()):
+        logger.info("Engine v1 partial alerts client_id=%s truncated=%s sources=%s", client_id, batch.truncated, sources)
+    values = {"engine_client_id": engine_client_id, "summary": summary, "alert_sources": sources, "fetched_at": now}
+    await db.execute(pg_insert(ClientEngineSnapshot).values(client_id=client_id, open_alerts=0, **values)
+                     .on_conflict_do_update(index_elements=[ClientEngineSnapshot.client_id], set_=values))
     if rows:
-        await db.execute(pg_insert(ClientEngineAlert).values(rows))
+        insert = pg_insert(ClientEngineAlert).values(rows)
+        await db.execute(insert.on_conflict_do_update(
+            index_elements=[ClientEngineAlert.client_id, ClientEngineAlert.alert_id],
+            set_={key: insert.excluded[key] for key in rows[0] if key not in ("client_id", "alert_id")},
+        ))
+    await db.execute(delete(ClientEngineAlert).where(
+        ClientEngineAlert.client_id == client_id,
+        ClientEngineAlert.resolved_at < now - RESOLVED_RETENTION,
+        ClientEngineAlert.last_seen_at < now,
+    ))
+    open_alerts = await db.scalar(select(func.count()).select_from(ClientEngineAlert).where(
+        ClientEngineAlert.client_id == client_id, ClientEngineAlert.resolved_at.is_(None),
+    ))
+    await db.execute(update(ClientEngineSnapshot).where(ClientEngineSnapshot.client_id == client_id)
+                     .values(open_alerts=open_alerts))
     await db.commit()
     return True
 
@@ -134,7 +141,7 @@ async def refresh(db: AsyncSession, api: EngineApi, client_id: int, engine_clien
 
 @dataclass
 class SyncResult:
-    status: str  # "skipped" (sin configurar) | "ok"
+    status: str  # "skipped" (sin configurar) | "unavailable" (Engine no listo) | "ok"
     synced: int = 0
     failed: int = 0
 
@@ -158,6 +165,12 @@ async def sync_all(session_factory) -> SyncResult:
                     if await refresh(db, api, client_id, engine_client_id):
                         result.synced += 1
             except EngineError as exc:
+                if exc.code in engine_integration.INTEGRATION_UNAVAILABLE:
+                    # Engine aún no está listo (p. ej. migración pendiente): se salta
+                    # la pasada con aviso, como sin configurar; no es un fallo.
+                    logger.warning("Engine v1 sync skipped: Engine integration unavailable (%s)", exc.code)
+                    result.status = "unavailable"
+                    return result
                 result.failed += 1
                 logger.warning("Engine v1 sync failed client_id=%s code=%s", client_id, exc.code)
             except Exception as exc:  # noqa: BLE001 — un cliente no tumba la pasada
@@ -191,6 +204,8 @@ async def client_view(db: AsyncSession, client: Client) -> dict:
     view["snapshot"] = {
         "fetched_at": snapshot.fetched_at.isoformat(),
         "open_alerts": snapshot.open_alerts,
+        # Fuentes de alertas que Engine no pudo leer en la última pasada.
+        "alert_sources_unavailable": sorted(k for k, v in (snapshot.alert_sources or {}).items() if v != "ok"),
         "summary": snapshot.summary,
         "alerts": [{
             "id": a.alert_id, "type": a.type, "severity": a.severity, "title": a.title, "detail": a.detail,

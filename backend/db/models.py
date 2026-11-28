@@ -2080,7 +2080,7 @@ class ClientEngineSnapshot(Base):
     """Última foto COMPLETA del resumen de Engine de un cliente enlazado (integración v1).
 
     La escribe ``services/engine_sync.store_snapshot`` en una sola transacción
-    junto con sus alertas: o se sustituye todo o no se toca nada. ``summary`` es
+    junto con sus alertas (que se fusionan por id): o todo o nada. ``summary`` es
     el resumen saneado (bloques conocidos; ``None`` donde Engine no tiene dato).
     ``open_alerts`` se calcula al guardar para que el resumen semanal no tenga que
     leer las alertas. Migración ``engine_integration_v1``.
@@ -2094,6 +2094,8 @@ class ClientEngineSnapshot(Base):
     engine_client_id = Column(UUID(as_uuid=True), nullable=False)
     summary = Column(JSONB, nullable=False)
     open_alerts = Column(Integer, nullable=False, default=0, server_default="0")
+    # Estado de cada fuente de alertas en la última pasada ({"crawl_errors": "ok"…}).
+    alert_sources = Column(JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb"))
     fetched_at = Column(DateTime(timezone=True), nullable=False)
 
 
@@ -2118,6 +2120,10 @@ class ClientEngineAlert(Base):
     urls = Column(JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb"))
     detected_at = Column(DateTime(timezone=True), nullable=False)
     resolved_at = Column(DateTime(timezone=True), nullable=True)
+    # Última pasada en la que Engine la mandó. Una alerta que deja de venir NO se
+    # cierra (sólo ``resolved_at`` cierra): el listado se corta en 200 y una
+    # fuente puede no estar disponible.
+    last_seen_at = Column(DateTime(timezone=True), nullable=False)
 
 
 class ClientBingConnection(Base):

@@ -65,8 +65,12 @@ async def test_rechaza_respuestas_sin_el_esquema_v1(fake, body):
 
 
 @pytest.mark.parametrize(("response", "code", "status"), [
-    (httpx.Response(401, json={"detail": "invalid_key"}), "engine_unauthorized", 502),
-    (httpx.Response(503, json={"detail": "integration_disabled"}), "engine_integration_disabled", 502),
+    (httpx.Response(401, json={"detail": "invalid_integration_key"}), "engine_unauthorized", 502),
+    (httpx.Response(503, json={"detail": "engine_integration_not_configured"}), "engine_integration_disabled", 503),
+    (httpx.Response(503, json={"detail": "engine_integration_migration_pending"}),
+     "engine_integration_migration_pending", 503),
+    (httpx.Response(503, json={"detail": "engine_db_unavailable"}), "engine_unavailable", 503),
+    (httpx.Response(422, json={"detail": "invalid_days"}), "engine_unavailable", 502),
     (httpx.Response(500, json={"detail": "boom"}), "engine_unavailable", 502),
     (httpx.ReadTimeout("lento"), "engine_timeout", 504),
     (httpx.ConnectError("caído"), "engine_unavailable", 502),
@@ -129,7 +133,8 @@ async def test_resumen_saneado_conserva_null_y_no_inventa_ceros(fake):
     assert summary["content"] is None
     assert "decay" not in summary
     assert summary["search"] == {"clicks": None, "impressions": 10, "avg_position": None, "window_days": 90,
-                                 "source": "gsc"}
+                                 "source": "gsc", "start": None, "end": None, "urls_measured": None}
+    assert summary["unavailable"] == []
     assert "extra_block" not in summary
     assert summary["inventory"]["urls_total"] == 2766
     assert summary["curation"]["by_category"] == {"decay": 125, "cannibalizacion": 190, "thin": 38}
@@ -154,6 +159,15 @@ async def test_resumen_con_forma_incorrecta_se_rechaza_entero(fake, override):
     assert exc.value.code == "invalid_response"
 
 
+async def test_bloques_no_disponibles_y_campos_nuevos_de_search(fake):
+    fake.summary[FIT] = summary_json(curation=None, unavailable=["curation"])
+    async with open_api() as api:
+        summary = await api.summary(FIT_ID)
+    assert summary["curation"] is None and summary["unavailable"] == ["curation"]
+    assert (summary["search"]["start"], summary["search"]["end"], summary["search"]["urls_measured"]) == (
+        "2026-08-30", "2026-11-27", 2410)
+
+
 async def test_enlaces_que_no_son_http_se_descartan(fake):
     fake.summary[FIT] = summary_json(links={"dashboard": "javascript:alert(1)", "curation": "https://e.test/c"})
     async with open_api() as api:
@@ -172,17 +186,30 @@ async def test_alertas_validadas_deduplicadas_y_sin_since(fake):
     async with open_api() as api:
         batch = await api.alerts(FIT_ID)
     assert "since" not in fake.requests[0].url.params
+    # Con medium: un flag rebajado de alta a media no desaparece sin resolved_at.
+    assert fake.requests[0].url.params["min_severity"] == "medium"
+    assert dict(batch.sources) == {"decay_drop": "ok", "crawl_errors": "ok", "sitemap_missing": "ok"}
     assert [a.id for a in batch.alerts] == ["decay:1", "crawl:9", "nuevo:1"]
     assert batch.alerts[0].title == "Caída de tráfico: /blog/proteina"
     assert batch.alerts[1].resolved_at is not None and batch.alerts[1].urls == ("https://fitgeneration.es/a",)
     assert batch.truncated is False
 
 
-async def test_alertas_al_limite_de_200_se_marcan_cortadas(fake):
-    fake.alerts[FIT] = [alert_json(f"decay:{n}") for n in range(200)]
+async def test_alertas_cortadas_y_fuentes_no_disponibles(fake):
+    fake.alerts[FIT] = [alert_json(f"decay:{n}") for n in range(201)]
+    fake.sources[FIT] = {"decay_drop": "ok", "crawl_errors": "unavailable", "sitemap_missing": "migration_pending"}
     async with open_api() as api:
         batch = await api.alerts(FIT_ID)
-    assert batch.truncated is True
+    assert batch.truncated is True and len(batch.alerts) == 200
+    assert dict(batch.sources)["crawl_errors"] == "unavailable"
+
+
+async def test_sin_campo_truncated_se_deduce_del_limite(fake):
+    fake.fail[f"GET /api/integration/v1/clients/{FIT}/alerts"] = httpx.Response(200, json={
+        "schema": "engine-integration-v1", "alerts": [alert_json(f"decay:{n}") for n in range(200)]})
+    async with open_api() as api:
+        batch = await api.alerts(FIT_ID)
+    assert batch.truncated is True and batch.sources == ()
 
 
 @pytest.mark.parametrize("bad", [

@@ -42,11 +42,13 @@ def summary_json(engine_id: str = FIT, **overrides) -> dict:
         "content": {"briefings_in_progress": 0, "briefings_delivered_in_period": 0, "published_in_period": 0},
         "curation": {"pending_total": 453, "by_category": {"decay": 125, "cannibalizacion": 190, "thin": 38}},
         "decay": {"open_high": 4, "open_total": 20},
-        "search": {"clicks": 385368, "impressions": 19128877, "avg_position": 12.4, "window_days": 90, "source": "gsc"},
+        "search": {"clicks": 385368, "impressions": 19128877, "avg_position": 12.4, "window_days": 90, "source": "gsc",
+                   "start": "2026-08-30", "end": "2026-11-27", "urls_measured": 2410},
         "ai_visibility": {"last_run_at": None, "queries": 25, "aio_present": 25, "aio_cited": 5, "aio_mentioned": 6,
                           "organic_top10": 6},
         "links": {"dashboard": f"https://engine.magnifytools.com/?client={engine_id}",
                   "curation": f"https://engine.magnifytools.com/curation?client={engine_id}"},
+        "unavailable": [],
     }
     body.update(overrides)
     return body
@@ -56,7 +58,7 @@ def alert_json(alert_id: str = "decay:101", *, severity="high", resolved_at=None
                detected_at="2026-11-27T08:00:00Z", **overrides) -> dict:
     body = {"id": alert_id, "type": "decay_drop", "severity": severity,
             "title": "Caída de tráfico: /blog/proteina", "detail": "−42 % clics (14 d vs 14 d)",
-            "url": "https://fitgeneration.es/blog/proteina",
+            "url": "https://fitgeneration.es/blog/proteina", "urls": ["https://fitgeneration.es/blog/proteina"],
             "engine_url": "https://engine.magnifytools.com/decay?client=x",
             "detected_at": detected_at, "resolved_at": resolved_at}
     body.update(overrides)
@@ -69,6 +71,7 @@ class FakeEngine:
                                                                agency_client_id=99)]
         self.summary: dict[str, dict | tuple[int, dict]] = {}
         self.alerts: dict[str, list[dict]] = {}
+        self.sources: dict[str, dict[str, str]] = {}  # por cliente de Engine; por defecto todo "ok"
         self.requests: list[httpx.Request] = []
         self.fail: dict[str, httpx.Response | Exception] = {}  # "METHOD /ruta" → respuesta o excepción
 
@@ -132,6 +135,9 @@ class FakeEngine:
                 return httpx.Response(value[0], json=value[1])
             return httpx.Response(200, json=value)
         if what == "alerts":
-            return httpx.Response(200, json={"schema": "engine-integration-v1",
-                                             "alerts": deepcopy(self.alerts.get(engine_id, []))})
+            alerts = deepcopy(self.alerts.get(engine_id, []))
+            sources = self.sources.get(engine_id, {"decay_drop": "ok", "crawl_errors": "ok", "sitemap_missing": "ok"})
+            return httpx.Response(200, json={"schema": "engine-integration-v1", "engine_client_id": engine_id,
+                                             "generated_at": "2026-11-28T10:00:00+00:00", "alerts": alerts[:200],
+                                             "truncated": len(alerts) > 200, "sources": sources})
         return httpx.Response(405, json={"detail": "method_not_allowed"})

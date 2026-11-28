@@ -10,7 +10,9 @@ Agency v1). The Agency llama a Engine (pull), nunca al revés:
   Los campos que no conocemos se ignoran (el contrato permite añadirlos).
 
 Sin URL o sin clave, ``is_configured()`` es False y nadie llama: las rutas
-responden 503 ``engine_not_configured`` y el job no arranca. Los errores salen
+responden 503 ``engine_not_configured`` y el job no arranca. Un 503 de Engine
+con ``engine_integration_migration_pending`` (o sin su clave) es "integración no
+disponible" (``INTEGRATION_UNAVAILABLE``): el job se salta la pasada con aviso. Los errores salen
 como ``EngineError`` con un código estable y un mensaje en español que se puede
 enseñar tal cual; la clave no aparece nunca en un mensaje ni en el log.
 
@@ -49,6 +51,11 @@ class EngineError(Exception):
         self.message = message
         self.status = status
         super().__init__(code)
+
+
+# Engine responde pero su integración no está lista: el job se salta la pasada
+# con un aviso (como sin configurar) en vez de contar un fallo por cliente.
+INTEGRATION_UNAVAILABLE = frozenset({"engine_integration_migration_pending", "engine_integration_disabled"})
 
 
 def not_configured() -> EngineError:
@@ -106,6 +113,9 @@ class AlertBatch:
     alerts: tuple[EngineAlert, ...]
     # Engine corta en 200 (por detected_at desc): puede haber alertas más antiguas fuera.
     truncated: bool
+    # Estado de cada fuente: "ok", "unavailable" o "migration_pending". Una fuente
+    # que no es "ok" no significa "sin alertas".
+    sources: tuple[tuple[str, str], ...] = ()
 
 
 # ── Validación ───────────────────────────────────────────────────────────────
@@ -220,6 +230,7 @@ _INT = "int"
 _NUM = "number"
 _STR = "str"
 _INSTANT = "instant"
+_DATE = "date"
 _COUNTS = "counts"
 SUMMARY_BLOCKS: dict[str, dict[str, str]] = {
     "data_freshness": {"last_maintenance_at": _INSTANT, "last_maintenance_status": _STR, "last_crawl_at": _INSTANT},
@@ -227,7 +238,8 @@ SUMMARY_BLOCKS: dict[str, dict[str, str]] = {
     "content": {"briefings_in_progress": _INT, "briefings_delivered_in_period": _INT, "published_in_period": _INT},
     "curation": {"pending_total": _INT, "by_category": _COUNTS},
     "decay": {"open_high": _INT, "open_total": _INT},
-    "search": {"clicks": _INT, "impressions": _INT, "avg_position": _NUM, "window_days": _INT, "source": _STR},
+    "search": {"clicks": _INT, "impressions": _INT, "avg_position": _NUM, "window_days": _INT, "source": _STR,
+               "start": _DATE, "end": _DATE, "urls_measured": _INT},
     "ai_visibility": {"last_run_at": _INSTANT, "queries": _INT, "aio_present": _INT, "aio_cited": _INT,
                       "aio_mentioned": _INT, "organic_top10": _INT},
 }
@@ -242,6 +254,8 @@ def _field(kind: str, value: Any, name: str) -> Any:
         return _str_or_none(value, name, 64)
     if kind == _INSTANT:
         return _instant_or_none(value, name)
+    if kind == _DATE:
+        return None if value is None else _date_str(value, name)
     if value is None:
         return None
     if not isinstance(value, dict) or not all(isinstance(k, str) for k in value):
@@ -281,6 +295,11 @@ def parse_summary(data: Any, engine_client_id: UUID) -> dict:
     links = data.get("links")
     if links is not None and not isinstance(links, dict):
         raise _Invalid("links")
+    # Bloques que Engine no pudo leer (van a null): "sin datos (no disponible)", no cero.
+    unavailable = data.get("unavailable", [])
+    if not isinstance(unavailable, list) or not all(isinstance(b, str) for b in unavailable):
+        raise _Invalid("unavailable")
+    summary["unavailable"] = sorted({b[:32] for b in unavailable})[:20]
     summary["links"] = {
         key[:32]: url for key, url in ((k, safe_url(v)) for k, v in (links or {}).items() if isinstance(k, str))
         if url
@@ -326,7 +345,17 @@ def parse_alerts(data: Any) -> AlertBatch:
             continue
         seen.add(alert.id)
         alerts.append(alert)
-    return AlertBatch(tuple(alerts), truncated=len(items) >= MAX_ALERTS)
+    truncated = data.get("truncated")
+    if truncated is not None and not isinstance(truncated, bool):
+        raise _Invalid("truncated")
+    sources = data.get("sources", {})
+    if not isinstance(sources, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in sources.items()):
+        raise _Invalid("sources")
+    return AlertBatch(
+        tuple(alerts),
+        truncated=truncated if truncated is not None else len(items) >= MAX_ALERTS,
+        sources=tuple(sorted((k[:64], v[:32]) for k, v in sources.items())),
+    )
 
 
 # ── Transporte ───────────────────────────────────────────────────────────────
@@ -358,8 +387,16 @@ class EngineApi:
             raise EngineError("engine_unauthorized",
                               "Engine rechaza la clave de integración (revisa ENGINE_INTEGRATION_KEY).", 502)
         if status == 503:
-            raise EngineError("engine_integration_disabled",
-                              "Engine no tiene activada la integración con The Agency.", 502)
+            # Engine aún no está listo (sin clave, migración pendiente o su base
+            # caída): integración no disponible, no un fallo nuestro.
+            detail = _detail(response)
+            if detail == "engine_integration_migration_pending":
+                raise EngineError("engine_integration_migration_pending",
+                                  "Engine todavía no tiene lista la integración (migración pendiente).", 503)
+            if detail == "engine_integration_not_configured":
+                raise EngineError("engine_integration_disabled",
+                                  "Engine no tiene activada la integración con The Agency.", 503)
+            raise EngineError("engine_unavailable", "Engine no está disponible ahora mismo.", 503)
         if status == 404:
             raise EngineError("engine_not_found", "Ese cliente no existe en Engine.", 404)
         if status == 409:
@@ -430,9 +467,11 @@ class EngineApi:
             raise _invalid(str(exc)) from exc
 
     async def alerts(self, engine_client_id: UUID) -> AlertBatch:
-        # Sin ``since``: abiertas + resueltas en los últimos 30 días, que es la
-        # foto completa que se guarda (una alerta que desaparece se da por cerrada).
-        body = await self._request("GET", f"/clients/{engine_client_id}/alerts", expect=200)
+        # Sin ``since``: abiertas + resueltas en los últimos 30 días. Con
+        # ``min_severity=medium``: un flag de decadencia que Engine rebaja de alta
+        # a media sigue llegando (sin él desaparecería sin ``resolved_at``).
+        body = await self._request("GET", f"/clients/{engine_client_id}/alerts", expect=200,
+                                   params={"min_severity": "medium"})
         try:
             return parse_alerts(body)
         except _Invalid as exc:

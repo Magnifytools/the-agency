@@ -14,8 +14,8 @@ pytestmark = pytest.mark.integration
 FIT = "7a83db12-0000-4000-8000-000000000001"
 SNAPSHOT = (f"INSERT INTO client_engine_snapshots (client_id, engine_client_id, summary, fetched_at) "
             f"VALUES (5, '{FIT}', '{{}}', now())")
-ALERT = ("INSERT INTO client_engine_alerts (client_id, alert_id, type, severity, title, detected_at) "
-         "VALUES (5, 'decay:1', 'decay_drop', 'high', 'Caída', now())")
+ALERT = ("INSERT INTO client_engine_alerts (client_id, alert_id, type, severity, title, detected_at, last_seen_at) "
+         "VALUES (5, 'decay:1', 'decay_drop', 'high', 'Caída', now(), now())")
 
 
 async def reset(engine):
