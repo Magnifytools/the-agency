@@ -59,18 +59,13 @@ jobs:
     if: needs.changes.outputs.backend == 'true'
     runs-on: [self-hosted, vps]
     timeout-minutes: 30
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_USER: agency
-          POSTGRES_PASSWORD: agency_test_only
-          POSTGRES_DB: the_agency_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U agency -d the_agency_test"
-          --health-interval 5s --health-timeout 5s --health-retries 10
+    # El runner del VPS no tiene Docker (los 20 runners comparten el usuario
+    # ghrunner; darle Docker sería dar root a todos los repos). Usa la
+    # PostgreSQL 17 del propio VPS (solo localhost), con el rol de pruebas
+    # agency / agency_test_only y la base the_agency_test ya creados.
+    concurrency:
+      group: the-agency-backend-test-db
+      cancel-in-progress: false
     env:
       TEST_DATABASE_URL: postgresql+asyncpg://agency:agency_test_only@localhost:5432/the_agency_test
       REQUIRE_TEST_DATABASE: "1"
