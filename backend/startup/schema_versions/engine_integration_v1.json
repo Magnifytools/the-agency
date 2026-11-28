@@ -1,0 +1,146 @@
+{
+  "version": "20261128_engine_integration_v1",
+  "statements": [
+    "ALTER TABLE clients ADD COLUMN IF NOT EXISTS engine_client_id UUID",
+    "ALTER TABLE clients ADD COLUMN IF NOT EXISTS engine_url VARCHAR(500)",
+    "DO $$ BEGIN\n IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='public.clients'::regclass AND conname='uq_clients_engine_client_id') THEN\n  ALTER TABLE clients ADD CONSTRAINT uq_clients_engine_client_id UNIQUE (engine_client_id);\n END IF;\n IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='public.clients'::regclass AND conname='ck_clients_engine_url') THEN\n  ALTER TABLE clients ADD CONSTRAINT ck_clients_engine_url CHECK (engine_url IS NULL OR (engine_client_id IS NOT NULL AND engine_url ~ '^https?://'));\n END IF;\nEND $$",
+    "CREATE TABLE IF NOT EXISTS client_engine_snapshots (\n client_id INTEGER PRIMARY KEY REFERENCES clients(id) ON DELETE CASCADE,\n engine_client_id UUID NOT NULL,\n summary JSONB NOT NULL,\n open_alerts INTEGER NOT NULL DEFAULT 0,\n fetched_at TIMESTAMPTZ NOT NULL,\n CONSTRAINT ck_client_engine_snapshots_open_alerts CHECK (open_alerts >= 0)\n)",
+    "CREATE TABLE IF NOT EXISTS client_engine_alerts (\n client_id INTEGER NOT NULL REFERENCES client_engine_snapshots(client_id) ON DELETE CASCADE,\n alert_id VARCHAR(200) NOT NULL,\n type VARCHAR(64) NOT NULL,\n severity VARCHAR(16) NOT NULL,\n title VARCHAR(500) NOT NULL,\n detail TEXT,\n url TEXT,\n engine_url TEXT,\n urls JSONB NOT NULL DEFAULT '[]'::jsonb,\n detected_at TIMESTAMPTZ NOT NULL,\n resolved_at TIMESTAMPTZ,\n PRIMARY KEY (client_id, alert_id)\n)"
+  ],
+  "columns": {
+    "clients": {
+      "engine_client_id": [
+        "uuid",
+        true,
+        null
+      ],
+      "engine_url": [
+        "varchar",
+        true,
+        500
+      ]
+    },
+    "client_engine_snapshots": {
+      "client_id": [
+        "int4",
+        false,
+        null
+      ],
+      "engine_client_id": [
+        "uuid",
+        false,
+        null
+      ],
+      "summary": [
+        "jsonb",
+        false,
+        null
+      ],
+      "open_alerts": [
+        "int4",
+        false,
+        null
+      ],
+      "fetched_at": [
+        "timestamptz",
+        false,
+        null
+      ]
+    },
+    "client_engine_alerts": {
+      "client_id": [
+        "int4",
+        false,
+        null
+      ],
+      "alert_id": [
+        "varchar",
+        false,
+        200
+      ],
+      "type": [
+        "varchar",
+        false,
+        64
+      ],
+      "severity": [
+        "varchar",
+        false,
+        16
+      ],
+      "title": [
+        "varchar",
+        false,
+        500
+      ],
+      "detail": [
+        "text",
+        true,
+        null
+      ],
+      "url": [
+        "text",
+        true,
+        null
+      ],
+      "engine_url": [
+        "text",
+        true,
+        null
+      ],
+      "urls": [
+        "jsonb",
+        false,
+        null
+      ],
+      "detected_at": [
+        "timestamptz",
+        false,
+        null
+      ],
+      "resolved_at": [
+        "timestamptz",
+        true,
+        null
+      ]
+    }
+  },
+  "primary_keys": {
+    "client_engine_snapshots": [
+      "client_id"
+    ],
+    "client_engine_alerts": [
+      "client_id",
+      "alert_id"
+    ]
+  },
+  "foreign_keys": [
+    {
+      "table": "client_engine_snapshots",
+      "column": "client_id",
+      "references": "clients",
+      "on_delete": "c"
+    },
+    {
+      "table": "client_engine_alerts",
+      "column": "client_id",
+      "references": "client_engine_snapshots",
+      "on_delete": "c"
+    }
+  ],
+  "check_constraints": {
+    "clients": [
+      "ck_clients_engine_url"
+    ],
+    "client_engine_snapshots": [
+      "ck_client_engine_snapshots_open_alerts"
+    ]
+  },
+  "unique_constraints": {
+    "clients": {
+      "uq_clients_engine_client_id": [
+        "engine_client_id"
+      ]
+    }
+  }
+}

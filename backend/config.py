@@ -46,6 +46,11 @@ class Settings(BaseSettings):
     ANTHROPIC_API_KEY: Optional[str] = None
     HOLDED_API_KEY: Optional[str] = None
     DEFAULT_HOURLY_RATE: float = 40.0
+    # Engine (engine.magnifytools.com) — integración v1 (docs/integracion-engine-v1.md).
+    # The Agency llama a Engine (pull) con la cabecera X-Engine-Integration-Key.
+    # Sin URL o sin clave: el job ``engine_v1`` no arranca y la ficha lo explica.
+    ENGINE_INTEGRATION_URL: Optional[str] = None
+    ENGINE_INTEGRATION_KEY: Optional[str] = None
     # Semáforo SEO: incidencia cuando los clics de 30 días caen este % o más
     # frente a los 30 anteriores, si el periodo anterior llegaba a este mínimo.
     SEO_DROP_ALERT_PCT: float = 20.0

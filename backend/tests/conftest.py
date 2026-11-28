@@ -256,3 +256,23 @@ def _no_real_bing(monkeypatch):
         raise AssertionError(f"Petición real a Bing en un test: {request.url.path}")
 
     monkeypatch.setattr(bing_live, "_transport", lambda: httpx.MockTransport(_refuse))
+
+
+@pytest.fixture(autouse=True)
+def _no_real_engine(monkeypatch):
+    """Engine (integración v1) nunca sale a la red en los tests y empieza sin configurar.
+
+    Un test que quiera respuestas usa `tests/engine_fake.FakeEngine().install(monkeypatch)`,
+    que pone URL y clave de prueba y un `httpx.MockTransport` propio.
+    """
+    import httpx
+
+    from backend.config import settings
+    from backend.services import engine_integration
+
+    def _refuse(request):
+        raise AssertionError(f"Petición real a Engine en un test: {request.url.path}")
+
+    monkeypatch.setattr(settings, "ENGINE_INTEGRATION_URL", None)
+    monkeypatch.setattr(settings, "ENGINE_INTEGRATION_KEY", None)
+    monkeypatch.setattr(engine_integration, "_transport", lambda: httpx.MockTransport(_refuse))
