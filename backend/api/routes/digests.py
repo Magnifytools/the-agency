@@ -823,6 +823,7 @@ async def render_digest(
 
     seo = await _seo_for_render(db, digest)
     ga4 = (digest.raw_context or {}).get("ga4")
+    engine = (digest.raw_context or {}).get("engine")
     if format == "slack":
         rendered = render_slack(
             content,
@@ -832,6 +833,7 @@ async def render_digest(
             period_end=digest.period_end,
             seo=seo,
             ga4=ga4,
+            engine=engine,
         )
     elif format == "discord":
         rendered = render_discord(
@@ -841,6 +843,7 @@ async def render_digest(
             period_end=digest.period_end,
             seo=seo,
             ga4=ga4,
+            engine=engine,
         )
     elif format == "email_plain":
         rendered = render_email_plain(
@@ -850,6 +853,7 @@ async def render_digest(
             period_end=digest.period_end,
             seo=seo,
             ga4=ga4,
+            engine=engine,
         )
     else:
         rendered = render_email(
@@ -859,6 +863,7 @@ async def render_digest(
             period_end=digest.period_end,
             seo=seo,
             ga4=ga4,
+            engine=engine,
         )
 
     return DigestRenderResponse(format=format, rendered=rendered)

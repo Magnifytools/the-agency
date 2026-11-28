@@ -3,7 +3,7 @@ import { useState } from "react"
 import { useParams, Link, useSearchParams } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
 import { usePageTitle } from "@/hooks/use-page-title"
-import { clientsApi, projectsApi, holdedApi, clientStatusApi, engineApi } from "@/lib/api"
+import { clientsApi, projectsApi, holdedApi, clientStatusApi } from "@/lib/api"
 import type { TaskStatus } from "@/lib/types"
 import { isEnabled } from "@/lib/hidden-modules"
 import { Select } from "@/components/ui/select"
@@ -27,17 +27,17 @@ import { ClientReportPolicy } from "@/components/clients/client-report-policy"
 import { ClientSettingsTab } from "@/components/clients/client-settings-tab"
 import { BrandTermsNotice } from "@/components/clients/brand-terms-notice"
 import { ClientDigestVersions } from "@/components/clients/client-digest-versions"
-import { EngineMetricsWidget } from "@/components/clients/engine-metrics-widget"
-import { EngineSeoTab } from "@/components/clients/engine-seo-tab"
 import { SeoControlTab } from "@/components/clients/seo-control/seo-control-tab"
 import { LocalReportTab } from "@/components/clients/local-report/local-report-tab"
 import { FichaTab } from "@/components/clients/ficha-tab"
 import { useAuth } from "@/context/auth-context"
 import { clientKeys, holdedKeys, projectKeys, timeKeys } from "@/lib/query-keys"
 import { formatCurrency } from "@/lib/format"
+import { engineHref } from "@/lib/engine"
 import { TaskPanel } from "@/components/tasks/task-panel"
 import { ClientLifecycleButton, FormerClientNotice } from "@/components/clients/client-lifecycle"
 import { ClientOverview } from "@/components/clients/client-overview"
+import { EngineSeoCard } from "@/components/clients/engine-seo-card"
 import { ClientCredentialsTab } from "@/components/credentials/client-credentials-tab"
 import { WebTab } from "@/components/web/web-tab"
 import { ScopeRequestsTab } from "@/components/clients/scope-requests-tab"
@@ -89,7 +89,7 @@ export default function ClientDetailPage() {
   const [creatingTask, setCreatingTask] = useState(false)
   const [whatIfOpen, setWhatIfOpen] = useState(false)
 
-  const validTabs = ["ficha", "contexto", "actividad", "tareas", "proyectos", "resumenes", "comunicaciones", "contactos", "panel", "tiempo", "control_seo", "seo", "ajustes", "facturas", "accesos", "web", "peticiones", "informe_local"] as const
+  const validTabs = ["ficha", "contexto", "actividad", "tareas", "proyectos", "resumenes", "comunicaciones", "contactos", "panel", "tiempo", "control_seo", "ajustes", "facturas", "accesos", "web", "peticiones", "informe_local"] as const
   type Tab = (typeof validTabs)[number]
 
   // Pestaña -> módulo que la sirve. Si el módulo está oculto, sus endpoints no
@@ -155,15 +155,6 @@ export default function ClientDetailPage() {
     queryKey: holdedKeys.clientInvoices(clientId),
     queryFn: () => holdedApi.clientInvoices(clientId),
     enabled: !!clientId && holdedEnabled,
-  })
-
-  // The Engine está congelado (21 oct 2026): sólo se pregunta por él si el
-  // cliente sigue vinculado (enlaces "Abrir en Engine" y pestaña Engine).
-  const { data: engineConfig } = useQuery({
-    queryKey: ["engine-config"],
-    queryFn: () => engineApi.getConfig(),
-    staleTime: 10 * 60_000,
-    enabled: !!summary?.client.engine_project_id,
   })
 
   const canReadClientHealth = canReadClient
@@ -274,16 +265,16 @@ export default function ClientDetailPage() {
             <h1 className="text-2xl font-bold uppercase tracking-wide">{client.name}</h1>
             {statusBadge(client.status)}
             {client.is_internal && <Badge variant="outline" className="border-purple-500/50 text-purple-400">Interno</Badge>}
-            {client.engine_project_id && engineConfig?.engine_frontend_url && (
+            {/* Con enlace, su ficha en Engine (engine_url); sin él, por dominio. */}
+            {client.status !== "finished" && (
               <a
-                href={`${engineConfig.engine_frontend_url}/p/${client.engine_project_id}/dashboard`}
+                href={engineHref(client)}
                 target="_blank"
                 rel="noopener noreferrer"
-                title="Abrir en Engine"
+                className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground hover:underline"
               >
-                <Button variant="ghost" size="icon" aria-label="Abrir en Engine" className="h-7 w-7">
-                  <ExternalLink className="h-4 w-4" />
-                </Button>
+                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                Abrir en Engine
               </a>
             )}
           </div>
@@ -366,9 +357,6 @@ export default function ClientDetailPage() {
                 ? (["facturas"] as TabKey[])
                 : []),
               "ajustes",
-              // Engine está congelado: su pestaña (clave ?tab=seo) sale de
-              // Resultados y queda junto a la configuración.
-              ...(client.engine_project_id ? (["seo"] as TabKey[]) : []),
             ],
           },
         ] satisfies AreaDef[]).filter((area) => area.tabs.length > 0)
@@ -387,7 +375,6 @@ export default function ClientDetailPage() {
           resumenes: "Resúmenes",
           comunicaciones: "Comunicaciones",
           control_seo: "Control SEO",
-          seo: "Engine (congelado)",
           contactos: "Contactos",
           accesos: "Accesos",
           web: "Web",
@@ -503,6 +490,13 @@ export default function ClientDetailPage() {
           canReadDigests={isTabVisible("resumenes")}
           canReadContacts
           onNavigate={(section) => setActiveTab(section)}
+        />
+      )}
+      {/* Engine v1: sólo con el cliente enlazado (Ajustes → «Cliente en Engine»). */}
+      {activeTab === "ficha" && client.engine_client_id && (
+        <EngineSeoCard
+          clientId={clientId}
+          onOpenSettings={() => setSearchParams({ tab: "ajustes", foco: "engine" }, { replace: true })}
         />
       )}
 
@@ -628,7 +622,6 @@ export default function ClientDetailPage() {
       {/* Tab: Panel */}
       {activeTab === "panel" && (
         <div className="space-y-6">
-          <EngineMetricsWidget client={client} />
           {canReadFinancialPanel && canReadTime && <ClientDashboardTab client={client} />}
         </div>
       )}
@@ -713,9 +706,6 @@ export default function ClientDetailPage() {
       {activeTab === "control_seo" && client.gsc_url && (
         <SeoControlTab client={client} onOpenSettings={() => setActiveTab("ajustes")} />
       )}
-
-      {/* Tab: Engine (antes "SEO"; la clave ?tab=seo se mantiene) */}
-      {activeTab === "seo" && client.engine_project_id && <EngineSeoTab client={client} />}
 
       {/* Tab: Web (disponibilidad) */}
       {activeTab === "peticiones" && <ScopeRequestsTab clientId={clientId} />}

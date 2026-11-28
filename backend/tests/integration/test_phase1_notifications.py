@@ -235,7 +235,6 @@ async def test_startup_does_not_register_retired_billing_producer(monkeypatch):
 
     monkeypatch.setattr(background_tasks.settings, "INCIDENTS_ENABLED", False)
     monkeypatch.setattr(background_tasks.settings, "DELIVERY_WORKER_ENABLED", False)
-    monkeypatch.setattr(background_tasks.settings, "ENGINE_SYNC_ENABLED", False)
     monkeypatch.setattr(background_tasks.settings, "HOLDED_API_KEY", "")
     monkeypatch.setattr(
         background_tasks.settings, "SCHEDULED_COMMUNICATIONS_ENABLED", False
@@ -256,11 +255,7 @@ async def test_recurrences_keep_project_and_pause_after_close(
     from backend.db.models import Client, Project, ProjectPhase, ProjectStatus
     from backend.startup.background_tasks import _generate_recurring_instances
 
-    # The background job has no date parameter: pin the generator's civil
-    # "today" so the monthly rule (days 1-28 only) is valid on any real date.
-    today = date(2026, 9, 15)
-    monkeypatch.setattr("backend.services.recurrence.business_today", lambda: today)
-
+    workday = date(2026, 9, 21)
     client = Client(name="Recurring client")
     db_session.add(client)
     await db_session.flush()
@@ -281,12 +276,17 @@ async def test_recurrences_keep_project_and_pause_after_close(
         created_by=admin_user.id,
         assigned_to=admin_user.id,
         is_recurring=True,
-        recurrence_pattern="monthly",
-        recurrence_day=today.day,
+        recurrence_pattern="weekly",
+        recurrence_day=workday.weekday(),
     )
     db_session.add(template)
     await db_session.commit()
     use_session(monkeypatch, db_session)
+    # El job genera para "hoy"; en sábado y domingo no crea nada (la fecha se
+    # trabaja el lunes). Se fija un lunes para que el test no dependa del día.
+    monkeypatch.setattr(
+        "backend.services.recurrence.business_today", lambda **_: workday
+    )
     await _generate_recurring_instances()
     instance = (
         (

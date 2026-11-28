@@ -8,7 +8,6 @@ import { ClientSettingsTab } from "./client-settings-tab"
 const mocks = vi.hoisted(() => ({
   canWrite: true,
   update: vi.fn(),
-  engineProjects: vi.fn(),
   gscStatus: vi.fn(),
 }))
 
@@ -17,17 +16,19 @@ vi.mock("@/context/auth-context", () => ({
 }))
 vi.mock("@/lib/api", () => ({
   clientsApi: { update: mocks.update },
-  engineApi: { listProjects: mocks.engineProjects },
   gscApi: { getStatus: mocks.gscStatus, listSites: vi.fn() },
   ga4Api: { getStatus: vi.fn().mockResolvedValue({ configured: true, properties: [] }), sync: vi.fn() },
 }))
 vi.mock("@/lib/query-keys", () => ({ invalidateClientChange: vi.fn() }))
+// Tiene sus propios tests (client-bing-card.test.tsx).
+vi.mock("@/components/clients/client-bing-card", () => ({ ClientBingCard: () => <div>Bing Webmaster Tools</div> }))
+// Tiene sus propios tests (client-engine-link-card.test.tsx).
+vi.mock("@/components/clients/client-engine-link-card", () => ({ ClientEngineLinkCard: () => <div>Cliente en Engine</div> }))
 
 const client = {
   id: 5,
   ga4_property_id: "123456",
   gsc_url: "https://example.com",
-  engine_project_id: null,
 } as never
 
 function show() {
@@ -40,7 +41,6 @@ describe("ClientSettingsTab permissions", () => {
     vi.clearAllMocks()
     mocks.canWrite = true
     mocks.update.mockResolvedValue({})
-    mocks.engineProjects.mockResolvedValue([])
     mocks.gscStatus.mockResolvedValue({ configured: true, connections: [], sites: [] })
   })
 

@@ -1,5 +1,4 @@
 import type { ContractType, ClientStatus, ProfitabilityStatus } from "./common"
-import type { EngineSummaryData, EngineAlert } from "./integration"
 import type { Task } from "./task"
 import type { ProjectCreate } from "./project"
 import type { SeoPageGroup } from "./seo-control"
@@ -28,16 +27,7 @@ export interface Client {
   seo_page_groups?: SeoPageGroup[]
   // Leads por landing (GA4): eventos que cuentan como lead ("generate_lead_*" = prefijo)
   ga4_lead_events?: string[]
-  engine_project_id: number | null
-  engine_content_count: number | null
-  engine_keyword_count: number | null
-  engine_avg_position: number | null
-  engine_clicks_30d: number | null
-  engine_impressions_30d: number | null
-  engine_metrics_synced_at: string | null
-  engine_summary_data: EngineSummaryData | null
-  engine_alerts_data: { alerts: EngineAlert[] } | null
-  // Semáforo SEO, derivado en backend del summary de Engine
+  // Semáforo SEO, derivado en backend de nuestro Search Console (gsc_daily)
   seo_clicks_change_pct: number | null
   seo_impressions_change_pct: number | null
   seo_trend: SeoTrend | null
@@ -46,6 +36,9 @@ export interface Client {
   intermediary_name: string | null
   is_intermediary_deal: boolean
   context?: string | null
+  // Engine v1: cliente de Engine enlazado (Ajustes) y su enlace «Abrir en Engine»
+  engine_client_id?: string | null
+  engine_url?: string | null
   created_at: string
   updated_at: string
 }
@@ -79,7 +72,6 @@ export interface ClientCreate {
   // Control SEO: grupos de URL propios (el primero que acepta la página gana)
   seo_page_groups?: SeoPageGroup[]
   ga4_lead_events?: string[]
-  engine_project_id?: number | null
   // Revenue intelligence
   is_internal?: boolean
   intermediary_name?: string | null

@@ -25,10 +25,11 @@ from fpdf import FPDF
 
 from backend.db.models import DigestTone, WeeklyDigest
 from backend.schemas.digest import DigestContent, DigestItem
-from backend.services import digest_ga4, digest_seo
+from backend.services import digest_engine, digest_ga4, digest_seo
 from backend.services.digest_renderer import (
     _SECTION_COLORS,
     _date_text,
+    _engine_block,
     _ga4_block,
     _section_titles,
     _seo_block,
@@ -438,6 +439,28 @@ def _ga4(pdf: FPDF, ga4: dict) -> None:
                    source="Fuente: Google Analytics 4.")
 
 
+def _engine(pdf: FPDF, engine: dict) -> None:
+    """Bloque «SEO (Engine)»: unas líneas con cifras agregadas y la fuente."""
+    lines = digest_engine.lines(engine)
+    pdf.ln(6)
+    _ensure_space(pdf, 16 + 7.5 * len(lines))
+    pdf.set_font(_FONT, "B", 12)
+    pdf.set_text_color(*_DARK)
+    pdf.multi_cell(0, 6.4, clean_text(digest_engine.TITLE), align="L", new_x="LMARGIN", new_y="NEXT")
+    pdf.ln(1)
+    for line in lines:
+        y = pdf.get_y()
+        pdf.set_draw_color(*_BORDER)
+        pdf.set_line_width(0.25)
+        pdf.line(_MARGIN_X, y, pdf.w - _MARGIN_X, y)
+        pdf.set_xy(_MARGIN_X, y + 1)
+        pdf.set_font(_FONT, "", 10)
+        pdf.set_text_color(*_DARK)
+        pdf.multi_cell(0, 5.5, clean_text(line), align="L", new_x="LMARGIN", new_y="NEXT")
+        pdf.ln(1)
+    _source_line(pdf, clean_text(digest_engine.source(engine)))
+
+
 def _closing(pdf: FPDF, closing: str) -> None:
     runs = closing_runs(closing)
     if not runs:
@@ -468,6 +491,7 @@ def render_pdf(
     period_end: date | None = None,
     seo: dict | None = None,
     ga4: dict | None = None,
+    engine: dict | None = None,
 ) -> bytes:
     """Los bytes del PDF A4. Mismo contenido y mismas reglas que ``render_email``."""
     titles = _section_titles(tone)
@@ -491,6 +515,9 @@ def render_pdf(
     ga4_block = _ga4_block(content, ga4)
     if ga4_block:
         _ga4(pdf, ga4_block)
+    engine_block = _engine_block(content, engine)
+    if engine_block:
+        _engine(pdf, engine_block)
     _closing(pdf, content.closing)
     return bytes(pdf.output())
 
@@ -534,6 +561,7 @@ async def digest_pdf(digest: WeeklyDigest, client_name: str, *, seo: dict | None
             render_pdf, content, client_name=client_name, tone=digest.tone,
             period_start=digest.period_start, period_end=digest.period_end,
             seo=seo if seo is not None else raw.get("seo"), ga4=raw.get("ga4"),
+            engine=raw.get("engine"),
         ),
         timeout=PDF_TIMEOUT_SECONDS,
     )

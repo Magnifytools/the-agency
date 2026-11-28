@@ -42,6 +42,8 @@ class DigestContent(BaseModel):
     include_seo: bool = True
     # Bloque de GA4 (visitas, conversiones e IA), con la misma regla.
     include_ga4: bool = True
+    # Bloque «SEO (Engine)» (sólo resúmenes semanales con foto de Engine), igual.
+    include_engine: bool = True
 
 
 # --- API schemas ---
@@ -166,6 +168,36 @@ class ExternalDeliverySummary(BaseModel):
         return _serialize_utc(dt)
 
 
+class LocalReportSummary(BaseModel):
+    """El informe SEO local del mes, que hace de informe mensual del cliente."""
+    report_id: Optional[int] = None
+    delivered_at: Optional[datetime] = None
+    delivered_by_name: Optional[str] = None
+
+    @field_serializer("delivered_at")
+    def _ser_delivered_at(self, dt: Optional[datetime]) -> Optional[str]:
+        return _serialize_utc(dt)
+
+
+class PeriodSkipSummary(BaseModel):
+    """Periodo saltado a propósito (vacaciones, ya no se hace...): quién, cuándo y por qué."""
+    id: int
+    reason: str
+    skipped_by_name: Optional[str] = None
+    skipped_at: Optional[datetime] = None
+
+    @field_serializer("skipped_at")
+    def _ser_skipped_at(self, dt: Optional[datetime]) -> Optional[str]:
+        return _serialize_utc(dt)
+
+
+class PeriodSkipCreate(BaseModel):
+    client_id: int
+    period_start: date
+    period_end: date
+    reason: str = Field(min_length=1, max_length=300)
+
+
 class GenerationPreviewItem(BaseModel):
     client_id: int
     client_name: str
@@ -183,6 +215,10 @@ class GenerationPreviewItem(BaseModel):
     digest: DigestStateSummary
     internal_distribution: InternalDistributionSummary
     external_delivery: ExternalDeliverySummary
+    # Sólo en la fila mensual de un cliente con informe SEO local configurado.
+    local_report: Optional[LocalReportSummary] = None
+    # Sólo si el periodo está saltado (``state == "skipped"``).
+    skip: Optional[PeriodSkipSummary] = None
 
 
 class GenerationPreviewResponse(BaseModel):

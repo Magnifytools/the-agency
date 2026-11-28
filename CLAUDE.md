@@ -108,6 +108,8 @@ admin_users, admin_settings
   `SessionRenewalMiddleware`); el Bearer de la extensión y del MCP, no.
 - `DISCORD_WEBHOOK_URL` - Optional Discord webhook
 - `ANTHROPIC_API_KEY` - API key for Claude (weekly digests generation)
+- `ENGINE_INTEGRATION_URL` / `ENGINE_INTEGRATION_KEY` - Opcionales: integración v1
+  con Engine (ver "Engine v1"). Sin ellas, sus funciones se quedan apagadas con aviso.
 
 ## Weekly Digests (Claude AI)
 - Collector: `backend/services/digest_collector.py` — recopila datos crudos (tareas, comunicaciones, tiempo)
@@ -157,7 +159,12 @@ admin_users, admin_settings
   con un cliente filtrado, un periodo de aviso o una selección pendiente.
 - **Historial**: columna "Entrega al cliente" con `delivered_at` /
   `delivered_by_name` de `GET /api/digests` (`_confirmed_deliveries`: la última
-  acción de entrega manda; revocar anula, como `delivery_is_confirmed`).
+  acción de entrega manda; revocar anula, como `delivery_is_confirmed`). Sin
+  entrega, la fila ofrece "Marcar como entregado" (con confirmación; el mismo
+  `POST /external-delivery-events` que el editor). El select de estado interno
+  ya no enseña "Marcado como enviado (histórico)" salvo en las versiones que lo
+  tienen: Nacho lo veía deshabilitado y no encontraba cómo entregar (sugerencia
+  #6, 16 nov 2026).
 
 ## Buffer de Ideas (Growth)
 - **Concepto**: Backlog de ideas **por proyecto**, priorizadas con ICE (Impact/Confidence/Ease)
@@ -276,20 +283,74 @@ admin_users, admin_settings
 - Lo guardan `tests/test_digest_seo_detail.py` y
   `tests/integration/test_digest_seo_detail_integration.py`.
 
-## The Engine (congelado)
-- **Congelado el 21 oct 2026** (decisión de David): sigue encendido, pero no se
-  trabaja en él y **nada de The Agency depende de él**. Ni el semáforo, ni el
-  orden de la lista, ni la incidencia de caída, ni el estado del cliente, ni el
-  dashboard leen `engine_summary_data` ni ningún `engine_*`.
-- **Lo que sigue enlazando a Engine** (sólo si el cliente tiene
-  `engine_project_id`): pestaña "Engine" (`?tab=seo`), botón "Abrir en Engine" de
-  la ficha, badge "Engine" de la lista, `EngineMetricsWidget` del Panel. El PDF del
-  resumen ya es propio (ver "PDF del resumen"). `engine-config` sólo se pide si hay un cliente vinculado.
-- **Sigue corriendo**: el job `engine` (copia el summary en `clients.engine_*`
-  para esas pestañas) y las rutas proxy `api/routes/engine_integration.py`.
-- Retirarlo del todo (job, rutas, columnas `engine_*`) es la fase 3 de
-  `tasks/current/2026-10-21-web-y-control-seo/engine-revision.md`. No añadas
-  nada nuevo que lea Engine.
+## The Engine (retirado) y el enlace a Engine
+- **The Engine se retiró el 28 nov 2026** (servicios de Railway parados, datos
+  archivados). The Agency no tiene ya ningún código que lo llame: fuera el job
+  `engine` (su lock 3 no se reutiliza; la fila de `job_runtime` queda huérfana y
+  no se muestra), las rutas `/api/engine/*`, `services/engine_sync_service.py`,
+  las variables `ENGINE_*`, la pestaña "Engine", `EngineMetricsWidget`, el badge
+  de la lista y el campo "Proyecto Engine" de Ajustes. El estado del cliente, el
+  semáforo y el orden de la lista, la incidencia de caída y el panel sólo leen
+  nuestro Search Console (`gsc_daily`, ver "Semáforo SEO").
+- **Se queda, porque es historia**: el historial de posiciones importado
+  (`gsc_query_monthly.source = 'engine'`, con la nota "importado de The Engine"
+  en Control SEO) y los scripts `import_engine_positions` / `import_engine_leads`
+  (ver "Leads por landing"), que pueden repetirse con el CSV para rellenar meses.
+- **Enlace a Engine** (la plataforma de contenidos, antes Anvil, que ocupa ahora
+  engine.magnifytools.com): "Abrir en Engine" en la cabecera de la ficha de todo
+  cliente que no es Antiguo (`engineHref` en `lib/engine.ts`). Con el cliente
+  enlazado (Engine v1, abajo) va a su `engine_url`; sin enlace, a
+  `https://engine.magnifytools.com/?domain=<dominio registrable>`: Engine abre el
+  cliente cuya web es ese dominio y, si no hay ninguno, la portada. El dominio
+  sale de `gsc_url` o, sin ella, de `website` (`registrableDomain` en
+  `lib/domains.ts`: `sc-domain:fitgeneration.es` → `fitgeneration.es`,
+  `https://www.sage.com/es-es/` → `sage.com`, conserva `.com.es`/`.co.uk`); sin
+  ninguno, la portada sin parámetro. Los datos de Engine sólo entran por la
+  integración v1; nada de The Engine.
+- **Columnas pendientes de retirar**: `clients.engine_project_id`,
+  `clients.engine_{content_count,keyword_count,avg_position,clicks_30d,
+  impressions_30d,metrics_synced_at,summary_data,alerts_data}` y
+  `projects.engine_project_id` siguen en la BD y en el ORM (P12 las exige), sin
+  lectores ni escritores ni API. Retirarlas es un paso de `retirement_schema`
+  (ver "Errores conocidos"): mejor quitarlas del ORM en un despliegue y hacer el
+  `DROP` en el siguiente, para que el contenedor viejo no falle en el relevo.
+
+## Engine v1 (integración con engine.magnifytools.com, 28 nov 2026)
+- **Qué es**: decisión de David: The Agency = lista maestra de clientes, Engine =
+  trabajo SEO. The Agency llama a Engine (pull) en `/api/integration/v1` con
+  `X-Engine-Integration-Key`. Contrato, piezas y decisiones en
+  `docs/integracion-engine-v1.md`. No es The Engine (retirado, arriba).
+- **Configuración**: `ENGINE_INTEGRATION_URL` + `ENGINE_INTEGRATION_KEY`,
+  opcionales. Sin alguna: job en pausa con el motivo, la tarjeta y Ajustes lo
+  dicen, lo que llama a Engine da 503 `engine_not_configured`; nunca un 500.
+- **Cliente HTTP**: `services/engine_integration.py` (httpx, 15 s, valida
+  `schema == "engine-integration-v1"`, sólo enlaces http(s), un `null` de Engine
+  es `None`, nunca cero). En los tests nunca sale a la red: `_no_real_engine` en
+  `tests/conftest.py`; para simularlo, `tests/engine_fake.FakeEngine`.
+- **Enlace**: `clients.engine_client_id` (uuid único) + `clients.engine_url`
+  (migración `engine_integration_v1`). Ajustes → «Cliente en Engine»
+  (`client-engine-link-card.tsx`): selector de `GET /api/engine-v1/clients` que
+  sugiere por dominio registrable, «Crear en Engine», «Cambiar», «Desenlazar».
+  Escritura de `clients`. Se escribe con `update()`: fuera del Deshacer.
+- **Foto**: `client_engine_snapshots` (resumen saneado, `open_alerts`,
+  `alert_sources`, `fetched_at`) + `client_engine_alerts` (hijas, cascada). Se
+  guardan en una transacción o no se tocan (`engine_sync.store_snapshot`, con
+  `FOR UPDATE` sobre el enlace). Las alertas se FUSIONAN por `id`: una que deja de
+  venir no se cierra (corte de 200, fuentes `unavailable`); sólo `resolved_at`.
+  Alertas con `min_severity=medium`. 503 `engine_integration_migration_pending`
+  = integración no disponible: la pasada se salta con aviso. Job `engine_v1`, **lock 23**, cada 6 h, sólo clientes activos
+  enlazados; «Actualizar» en la tarjeta «SEO · Engine» de la ficha
+  (`engine-seo-card.tsx`, `POST /api/clients/{id}/engine/refresh`, 6/min).
+- **Incidencia `engine_alert`** (`services/incident_engine_conditions.py`): una
+  por alerta abierta, clave `engine_alert:client:{id}:{alert_id}` (dedupe por el
+  `id` de Engine), se resuelve con `resolved_at`, al desenlazar o al pasar a
+  Antiguo (nunca por ausencia). Huella con `detected_at` y severidad (`high` → crítica).
+  Destinatarios como la caída de tráfico SEO. La abre el job `incidents`.
+- **Resumen semanal**: bloque «SEO (Engine)» (`services/digest_engine.py`,
+  `raw_context["engine"]`, `include_engine`) sólo en semanas lunes-domingo, con
+  foto de ≤ 8 días; cifras agregadas pintadas por el código, la IA no lo recibe.
+  `ClientEngineAlert`/`client_engine_alerts`/`engine_integration` están en
+  `_FORBIDDEN` (`tests/test_gsc_detail.py`).
 
 ## Ciclo mensual de resúmenes (fase 1 Agency 2.0)
 - **Política por cliente** (`client_report_policies`): dos interruptores
@@ -306,6 +367,19 @@ admin_users, admin_settings
   vivo: es la cadencia de un periodo en la API de resúmenes.
 - **`report_pending`**: uno por cada (cliente, cadencia) encendida sin versión
   de su periodo. Sólo un pendiente MENSUAL tapa el `report_unsent` del cliente.
+- **Saltar un periodo** (sugerencia #5 de Nacho, 16 nov 2026: vacaciones, ya no
+  se hace): tabla `digest_period_skips` (migración `digest_period_skips_v1`;
+  cliente + periodo válido de una cadencia, motivo 1–300, quién y cuándo; único
+  por cliente y periodo). Un periodo saltado está resuelto: ni `report_pending`
+  ni `report_unsent` (`period_settled_clause` = entregado o saltado, también en
+  su visibilidad y en la fila Operación), cuenta como cubierto en el estado del
+  cliente y "Para entregar" lo enseña como "Saltado" con su motivo. NO entrega
+  trabajo (`_ready_to_deliver` no lo mira); si alguien lo entrega después, manda
+  la entrega. API `POST /api/digests/period-skips` (idempotente; sólo periodos
+  cerrados; 409 si ya está entregado) y `DELETE /api/digests/period-skips/{id}`
+  ("Volver a pendiente"); reglas de `authorize_digest` (escritura de `digests` y
+  admin o responsable actual). Servicio `services/digest_period_skips.py`.
+  Fuera del Deshacer: tiene su propio botón y el aviso ofrece deshacer.
 - **"Entregado" = evento de entrega externa** (`digest_external_delivery_events`,
   botón "Marcar como entregado al cliente" del editor): guarda quién y cuándo.
   `DigestStatus.sent` es una etiqueta histórica sin evidencia: no cuenta.
@@ -367,8 +441,9 @@ admin_users, admin_settings
   proyecto la exige (mismas reglas que el select de estado).
 - **Edición en línea**: en la Lista se cambian sin abrir la tarea prioridad,
   responsable (sólo personas activas), estimación, planificada, fecha límite y
-  título (lápiz al lado; Enter guarda, Escape no). En Mi agenda, prioridad y
-  "Mover a…" (Hoy, Mañana, El lunes, otro día, quitar). Sin escritura en `tasks`
+  título (lápiz al lado; Enter guarda, Escape no). En Mi agenda, prioridad,
+  "Mover a…" (Hoy, Mañana, El lunes, otro día, quitar) y eliminar (papelera de la
+  tarjeta, el mismo diálogo que la Lista; se deshace con ⌘Z). Sin escritura en `tasks`
   se ven los valores, sin botón. Piezas: `components/ui/popover.tsx`
   (`@floating-ui/react`: posición, Escape/clic fuera, foco) e `inline-edit.tsx`
   (`InlineSelect`, `InlineDate`, `InlineMinutes`, `InlineTextInput`); las de
@@ -433,8 +508,8 @@ admin_users, admin_settings
   propias e "Ir a" cualquier pantalla del menú.
 - **Alertas**: posponer con "Mañana a las 9", "El lunes a las 9" o "En una
   semana"; motivos frecuentes para descartar.
-- **Ficha del cliente**: "Panel" se llama "Horas y rentabilidad"; la pestaña
-  de Engine (congelado) está junto a Configuración, no en Resultados.
+- **Ficha del cliente**: "Panel" se llama "Horas y rentabilidad". Ya no hay
+  pestaña de Engine (un `?tab=seo` guardado abre la Vista general).
 - Acciones secundarias de una fila: `components/ui/action-menu.tsx` (menú
   "Más", fijo para que no lo recorte la tabla).
 
@@ -655,9 +730,8 @@ admin_users, admin_settings
   mensual y en el enlace del cliente (ver "Informe mensual: foto del mes"). Lo
   vigila `test_el_detalle_de_search_console_no_llega_a_la_ia`
   (`tests/test_gsc_detail.py`). Si lo cambias, cambia antes la política.
-- El PDF ya no es el de The Engine (congelado; el enlace se quitó el 21 oct
-  2026): ver "PDF del resumen". Su `report-data` tampoco se usa: traga errores
-  como ceros y no pondera la posición.
+- El PDF ya no es el de The Engine (retirado; el enlace se quitó el 21 oct
+  2026): ver "PDF del resumen".
 
 ## Search Console en vivo (MCP)
 - **Qué es**: `searchanalytics.query` de Google a demanda para cualquier periodo
@@ -750,22 +824,75 @@ admin_users, admin_settings
   2026-10-30 --dry-run` (crea la configuración si falta; idempotente).
 - Tests: `tests/test_local_report.py` (regenera octubre y compara el HTML con
   el entregado), `tests/integration/test_local_reports.py` y `_schema.py`.
-- **Pendiente**: que la entrega del informe cuente para `report_unsent` / "Para
-  entregar" (hoy sólo cuentan los resúmenes).
+- **Hace de informe mensual** (30 oct 2026): con la política mensual encendida,
+  el informe SEO local del mes (el del mes en que EMPIEZA: octubre iba del 1 al
+  26) cuenta como el resumen. Entregado = `delivered_at`
+  (`local_report_clause` en `incident_report_conditions.py`, dentro de
+  `delivery_confirmed_clause`): lo leen `report_unsent`, `report_pending` (una
+  versión cualquiera ya es "preparado"), la fila "Operación", el estado del
+  cliente (cubre el mes entero; "listo para entregar", hasta su `period_end`) y
+  "Para entregar" (`local_report` en `generation-preview`, motivo `local_report`:
+  no se genera resumen mensual de ese cliente; "Preparar"/"Abrir" llevan a la
+  pestaña). Avisos con enlace a `?tab=informe_local`. Tests:
+  `tests/integration/test_local_report_monthly_delivery.py`.
+- **En `/digests`**: sección "Informes SEO local" bajo el historial de
+  resúmenes (`components/digests/local-report-history.tsx`, `GET
+  /api/local-reports`, lectura de `digests`, sin datos ni archivos), con el
+  filtro de cliente del historial. Cada versión se abre en la pestaña con
+  `?informe=ID` (`localReportHref`), que también usa "Para entregar".
+
+## Bing (indexación y posición de las URLs clave)
+- **Qué es**: tarjeta "Bing" en Control SEO. Para las URLs vigiladas activas del
+  cliente (`web_watches`, máx. 25; sin ninguna, `Client.website`) dice si Bing
+  las ha rastreado (`GetUrlInfo`: rastreada / redirige / error / descubierta /
+  no la conoce, y hace cuántos días) y su rendimiento (`GetPageStats`, UNA
+  llamada: impresiones, clics y posición ponderada por impresiones en los 28
+  días que acaban en el último dato de Bing). Desplegar una fila trae sus
+  búsquedas (`GetPageQueryStats`). Para qué: ChatGPT y Copilot parten de los
+  resultados de Bing; es un requisito, no una medida de citas en IA (eso es
+  AI Performance de Bing y no está en su API).
+- **Una cuenta de Bing por web** (decisión de David, 11 nov 2026): tabla
+  `client_bing_connections` (PK `client_id`, migración `client_bing_v1`): API key
+  cifrada (CHECK `v1:%`), `site_url` elegido de `GetUserSites`, `status`
+  `ok|invalid` + `last_error` (una comprobación con clave rechazada la marca y una
+  buena la limpia). Se conecta en Ajustes del cliente (`client-bing-card.tsx`,
+  `?tab=ajustes&foco=bing`); conecta, cambia o quita quien tiene escritura de
+  `clients` (los SEO, no sólo admin; antes era sólo admin, cambiado el 16 nov
+  2026); el resto ve el estado. Desconectar no revoca nada en Bing (se dice).
+- **En vivo, sin guardar cifras**: `services/bing_live.py` → `api/routes/client_bing.py`.
+  `POST /api/clients/{id}/bing/check` y `/bing/page-queries` (lectura de `clients`,
+  mismo 404, `bing_live_limiter` 10/min). POST a propósito: gasta cuota de Bing y
+  no debe repetirse sola. Errores `{"code","message"}`: `not_connected`,
+  `invalid_key`, `site_lost` (409), `rate_limited` (429), `bing_error` (502);
+  el fallo de una URL no tumba la comprobación (`state: "error"`).
+- **La clave va en la URL de Bing**: `_ApiKeyLogRedaction` la quita del log de
+  httpx y nunca sale en mensajes. En tests, el fixture autouse `_no_real_bing`
+  sustituye `bing_live._transport` (nada sale a la red).
+- Sin rendimiento de una URL en Bing → `null`, no un cero. Fuera del Deshacer,
+  de la IA y del MCP. Lo cuenta `/privacidad`. Tests: `tests/test_bing_live.py`,
+  `tests/integration/test_client_bing_schema.py`, `seo-bing-card.test.tsx`,
+  `client-bing-card.test.tsx`.
+- Fase 2 sin aprobar (job diario con avisos, pedir indexación, MCP): ver
+  `tasks/current/2026-11-11-bing-indexacion/task_plan.md`.
 
 ## Control SEO por cliente
 
 - **Qué es**: pestaña "Control SEO" de la ficha (área Resultados, sólo si el
   cliente tiene `gsc_url`). Lee lo que importan los jobs `gsc` (totales) y
-  `gsc_detail` (consultas y páginas, 120 días). La pestaña de The Engine se
-  llama ahora "Engine" y conserva la clave `?tab=seo`.
+  `gsc_detail` (consultas y páginas, 120 días).
 - **API** (lectura de `clients`, mismo 404 que `/{id}/status`;
   `api/routes/client_seo.py` → `services/seo_control.py`):
   `GET /api/clients/{id}/seo?days=7|28` (totales, marca/sin marca/sin
   clasificar + 16 semanas, secciones, 5 que más suben/bajan),
   `/seo/queries` y `/seo/pages` (`sort=clicks_gain|clicks_loss|position_gain|position_loss`,
   `brand` sólo en consultas, `section` sólo en páginas, `q`, `min_impressions`
-  (30; por posición vale en las dos ventanas, por clics en la mayor), `limit` ≤ 100).
+  (30; por posición vale en las dos ventanas, por clics en la mayor), `limit` ≤ 100,
+  `offset`; `total` = todas las que pasan los filtros).
+  **Listados de 10 en 10** (sugerencia de Nacho, 16 nov 2026: la pestaña no
+  acababa y Bing quedaba al fondo): Consultas y Páginas paginan en el servidor
+  (`offset`; la primera página con los filtros por defecto sale del resumen, que
+  trae 10 por lado y `gainers_total`/`losers_total`); Secciones, Grupos y
+  Páginas que pierden tráfico, en el navegador (`hooks/use-local-page.ts`).
   `status`: `no_property | not_connected | reconnect_required | not_synced | backfilling | error | ok`.
 - **Ventana**: `seo_window(end, days)` es el MISMO helper que usa
   `client_status._gsc_windows` (28 días; la anterior, los 28 de antes). Aquí
@@ -1603,4 +1730,4 @@ cd mcp-server && .venv/bin/python -m pytest -q
 
 ---
 
-*Actualizado: 30 Oct 2026*
+*Actualizado: 28 Nov 2026*

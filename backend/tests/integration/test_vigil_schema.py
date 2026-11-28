@@ -48,7 +48,7 @@ async def test_upgrade_twice_keeps_clients_and_leaves_slug_empty(engine):
     await until_retirement(engine)
     async with engine.connect() as conn:
         await verify(conn)
-        after = await conn.scalar(text("SELECT to_jsonb(c) - 'vigil_slug' - 'brand_terms' - 'seo_page_groups' - 'ga4_lead_events' FROM clients c WHERE id=1"))
+        after = await conn.scalar(text("SELECT to_jsonb(c) - 'vigil_slug' - 'brand_terms' - 'seo_page_groups' - 'ga4_lead_events' - 'engine_client_id' - 'engine_url' FROM clients c WHERE id=1"))
         assert after == before
         assert await conn.scalar(text("SELECT vigil_slug FROM clients WHERE id=1")) is None
 

@@ -1,40 +1,3 @@
-// --- Engine ---
-export interface EngineSummaryData {
-  project_id: number
-  project_name: string
-  domain: string
-  /** Civil date and 30-day range represented by this immutable snapshot. */
-  as_of?: string
-  period_start?: string
-  previous_period_start?: string
-  ranking_device?: "desktop" | string
-  content_count: number
-  keyword_count?: number
-  indexed_count: number
-  inspected_count?: number
-  observed_keyword_count?: number
-  keywords_top3: number
-  keywords_top10: number
-  keywords_top20: number
-  clicks_30d: number
-  impressions_30d: number
-  clicks_previous_30d: number
-  impressions_previous_30d: number
-  clicks_change_pct: number
-  avg_position: number | null
-  trend: string
-  seo_health: { score: number | null; trend: string } | null
-  recent_changes: { severity?: string; type?: string; title: string; detail?: string; detected_at?: string }[]
-}
-
-export interface EngineAlert {
-  severity: string
-  type: string
-  title: string
-  detail: string | null
-  detected_at: string
-}
-
 // --- Weekly Digests ---
 
 export type DigestStatus = "draft" | "reviewed" | "sent"
@@ -62,6 +25,8 @@ export interface DigestContent {
   include_seo?: boolean
   /** Bloque de GA4 (visitas, conversiones, IA) en el resumen mensual. Ausente = incluido. */
   include_ga4?: boolean
+  /** Bloque «SEO (Engine)» en el resumen semanal. Ausente = incluido. */
+  include_engine?: boolean
 }
 
 export interface Ga4Totals {

@@ -69,7 +69,8 @@ it("a revealed secret hides itself after a while", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "Ver contraseña de WordPress Fit" }))
   await waitFor(() => expect(screen.getByTestId("secret-7")).toHaveTextContent("Cl4ve!"))
   await act(async () => { vi.advanceTimersByTime(REVEAL_SECONDS * 1000) })
-  expect(screen.getByTestId("secret-7")).toHaveTextContent("••••••••")
+  // En el runner del VPS el repintado llega después del act: esperar, no mirar al instante.
+  await waitFor(() => expect(screen.getByTestId("secret-7")).toHaveTextContent("••••••••"))
 })
 
 it("copy asks the server with purpose copy (so it is logged) and writes the clipboard", async () => {
@@ -125,10 +126,10 @@ it("only entries with a 2FA key offer the code; it counts down, rolls to the nex
   await waitFor(() => expect(writeText).toHaveBeenCalledWith("123456"))
 
   await act(async () => { vi.advanceTimersByTime(3500) })
-  expect(screen.getByTestId("totp-7")).toHaveTextContent("654 321")
+  await waitFor(() => expect(screen.getByTestId("totp-7")).toHaveTextContent("654 321"))
   expect(api.totp).toHaveBeenCalledTimes(1)  // el siguiente no se vuelve a pedir
   await act(async () => { vi.advanceTimersByTime(30_000) })
-  expect(screen.queryByTestId("totp-7")).not.toBeInTheDocument()
+  await waitFor(() => expect(screen.queryByTestId("totp-7")).not.toBeInTheDocument())
   expect(screen.getByRole("button", { name: "Ver código 2FA de WordPress Fit" })).toBeInTheDocument()
 })
 

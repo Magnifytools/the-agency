@@ -71,7 +71,7 @@ async def test_subida_con_datos_borra_vigil_y_conserva_el_cliente(engine):
     async with engine.begin() as conn:
         tables, columns = await tables_and_columns(conn)
         assert "vigil_summary" not in tables and ("clients", "vigil_slug") not in columns
-        assert await conn.scalar(text("SELECT to_jsonb(c) FROM clients c WHERE id=1")) == before
+        assert await conn.scalar(text("SELECT to_jsonb(c) - 'engine_client_id' - 'engine_url' FROM clients c WHERE id=1")) == before
         assert not await conn.scalar(text("SELECT 1 FROM pg_indexes WHERE indexname='uq_clients_vigil_slug'"))
         await MIGRATION.apply(conn)  # idempotente
         await verify(conn)
