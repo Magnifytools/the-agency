@@ -307,17 +307,15 @@ admin_users, admin_settings
   `https://www.sage.com/es-es/` → `sage.com`, conserva `.com.es`/`.co.uk`); sin
   ninguno, la portada sin parámetro. Los datos de Engine sólo entran por la
   integración v1; nada de The Engine.
-- **Columnas de The Engine, retirada en dos despliegues**: `clients.engine_project_id`,
+- **Columnas de The Engine, retiradas en dos despliegues**: `clients.engine_project_id`,
   `clients.engine_{content_count,keyword_count,avg_position,clicks_30d,
   impressions_30d,metrics_synced_at,summary_data,alerts_data}` y
-  `projects.engine_project_id`. **Paso 1** (este): fuera del ORM y de
-  `_ensure_columns`; el contrato `the_engine_retirement_v1` está en `RETIREMENTS`
-  de `schema_baseline`, así que P12 las perdona si no están (y, si están, sigue
-  comprobando su tipo), pero NO está en `MIGRATIONS`: la BD las conserva para que
-  el contenedor viejo, que aún las mapea, no falle en el relevo. **Paso 2** (el
-  despliegue siguiente, con el paso 1 ya en producción): añadir
-  `the_engine_retirement_schema.MIGRATION` al final de `MIGRATIONS` (`DROP COLUMN
-  IF EXISTS`). Lo guarda `tests/integration/test_the_engine_retirement_schema.py`.
+  `projects.engine_project_id`. Paso 1: fuera del ORM y de `_ensure_columns`, y
+  el contrato `the_engine_retirement_v1` en `RETIREMENTS` de `schema_baseline`
+  (P12 las perdona si no están; si están, sigue comprobando su tipo), sin tocar
+  la BD. Paso 2, en el despliegue siguiente: el mismo contrato al final de
+  `MIGRATIONS` hace `DROP COLUMN IF EXISTS`. Así el contenedor viejo nunca mapea
+  una columna borrada. Lo guarda `tests/integration/test_the_engine_retirement_schema.py`.
   La fila `engine` de `job_runtime` se queda: el estado de jobs sólo recorre el
   catálogo, no se ve, y los pasos de esquema no tocan filas.
 
@@ -1717,7 +1715,9 @@ cd mcp-server && .venv/bin/python -m pytest -q
   y de `readiness.py`, y probar subida con datos e instalación limpia
   (`test_report_policy_legacy_retirement_schema.py`). Ojo: el `DROP` corre en el
   pre-deploy, con el contenedor viejo aún sirviendo; si el ORM viejo mapea la
-  columna, sus consultas a esa tabla fallan hasta el relevo.
+  columna, sus consultas a esa tabla fallan hasta el relevo. Para evitarlo, dos
+  despliegues: primero fuera del ORM con el contrato sólo en `RETIREMENTS`, luego
+  el paso en `MIGRATIONS` (así se hizo con `the_engine_retirement_v1`).
 - **`parse_claude_json` no puede exigir que la respuesta empiece por el JSON.** Con
   notas vacías el parser de dailys recibía una frase inventada antes del bloque
   ```json y respondía 502 en cada reintento (daily 129 de Nacho, oct 2026). Ahora

@@ -5,9 +5,9 @@ The Engine se retiró el 28 nov 2026 (#236) y nada las lee ni las escribe. No
 toca Engine v1 (``clients.engine_client_id`` / ``engine_url`` y sus tablas,
 ``engine_integration_v1``). Mecánica y perdón de P12: ``retirement_schema``.
 
-Va en dos despliegues: el primero las saca del ORM y registra este contrato en
+Fue en dos despliegues: el primero las sacó del ORM y registró este contrato en
 ``schema_baseline.RETIREMENTS`` (P12 deja de exigirlas sólo si ya no están); el
-siguiente añade ``MIGRATION`` al final de ``deployment_schema`` y hace el
+segundo añadió ``MIGRATION`` al final de ``deployment_schema`` y hace el
 ``DROP``. Así el contenedor viejo, que sigue sirviendo durante el pre-deploy,
 nunca mapea una columna borrada.
 """

@@ -12,12 +12,16 @@ from backend.startup import deployment_schema, schema_baseline
 from backend.startup.client_onboarding_schema import MIGRATION, apply, verify
 from backend.startup.phase0_retirement_schema import RETIRED_COLUMNS
 from backend.startup.schema_runner import run_schema_migrations
+from backend.startup.the_engine_retirement_schema import RETIRED_COLUMNS as THE_ENGINE_COLUMNS
+
+# Las columnas de The Engine las retira the_engine_retirement_v1.
+THE_ENGINE = "".join(f" - '{c}'" for t, c in sorted(THE_ENGINE_COLUMNS) if t == "clients")
 
 # Las columnas que retira la fase 0 desaparecen y las de pasos posteriores
 # llegan vacías (vigil_slug, brand_terms, seo_page_groups); el resto de la fila no cambia.
 CLIENT_ROWS = "SELECT to_jsonb(c)" + "".join(
     f" - '{column}'" for table, column in sorted(RETIRED_COLUMNS) if table == "clients"
-) + " - 'vigil_slug' - 'brand_terms' - 'seo_page_groups' - 'ga4_lead_events' - 'engine_client_id' - 'engine_url' FROM clients c"
+) + THE_ENGINE + " - 'vigil_slug' - 'brand_terms' - 'seo_page_groups' - 'ga4_lead_events' - 'engine_client_id' - 'engine_url' FROM clients c"
 
 
 async def reset(engine):
