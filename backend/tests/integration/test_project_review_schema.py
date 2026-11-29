@@ -8,6 +8,10 @@ from backend.db.models import Base, User, UserRole
 from backend.startup import deployment_schema, schema_baseline
 from backend.startup.project_review_schema import MIGRATION, apply
 from backend.startup.schema_runner import run_schema_migrations
+from backend.startup.the_engine_retirement_schema import RETIRED_COLUMNS as THE_ENGINE_COLUMNS
+
+# projects.engine_project_id lo retira the_engine_retirement_v1.
+THE_ENGINE = "".join(f" - '{c}'" for t, c in sorted(THE_ENGINE_COLUMNS) if t == "projects")
 
 
 async def reset(engine):
@@ -50,7 +54,7 @@ async def published_p21(engine):
 
 async def test_upgrade_is_opt_in_preserves_business_values_and_ledger(engine):
     async with engine.connect() as conn:
-        project = await conn.scalar(text("SELECT to_jsonb(p) FROM projects p WHERE id=1"))
+        project = await conn.scalar(text("SELECT to_jsonb(p)" + THE_ENGINE + " FROM projects p WHERE id=1"))
         task = await conn.scalar(text("SELECT to_jsonb(t) FROM tasks t WHERE id=1"))
         ledger = (await conn.execute(text("SELECT * FROM agency_schema_versions ORDER BY version"))).all()
     await deployment_schema.migrate_schema(engine)

@@ -7,8 +7,12 @@ from backend.db.models import Base
 from backend.startup import deployment_schema, schema_baseline
 from backend.startup.client_share_link_schema import MIGRATION, verify
 from backend.startup.schema_runner import run_schema_migrations
+from backend.startup.the_engine_retirement_schema import RETIRED_COLUMNS as THE_ENGINE_COLUMNS
 
 pytestmark = pytest.mark.integration
+
+# Las columnas de The Engine las retira the_engine_retirement_v1.
+THE_ENGINE = "".join(f" - '{c}'" for t, c in sorted(THE_ENGINE_COLUMNS) if t == "clients")
 
 
 async def reset(engine):
@@ -36,7 +40,7 @@ async def published_previous(engine):
 
 async def test_upgrade_twice_keeps_clients_and_starts_without_links(engine):
     async with engine.connect() as conn:
-        before = await conn.scalar(text("SELECT to_jsonb(c) - 'vigil_slug' FROM clients c WHERE id=1"))  # la retira vigil_retirement_v1
+        before = await conn.scalar(text("SELECT to_jsonb(c) - 'vigil_slug'" + THE_ENGINE + " FROM clients c WHERE id=1"))  # la retira vigil_retirement_v1
     await deployment_schema.migrate_schema(engine)
     await deployment_schema.migrate_schema(engine)
     await deployment_schema.check_deployment_ready(engine)

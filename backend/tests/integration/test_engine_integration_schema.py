@@ -47,9 +47,10 @@ async def _through_this_step(engine):
     await run_schema_migrations(engine, plan, schema_baseline.preflight)
 
 
-async def test_es_el_ultimo_paso_publicado():
-    assert deployment_schema.MIGRATIONS[-1] is MIGRATION
-    assert deployment_schema.EXPECTED_SCHEMA_VERSION == "20261128_engine_integration_v1"
+async def test_es_un_paso_publicado():
+    # Ya no es el último: le sigue la retirada de The Engine (otra cosa).
+    assert MIGRATION in deployment_schema.MIGRATIONS
+    assert MIGRATION.version == "20261128_engine_integration_v1"
 
 
 async def test_upgrade_twice_keeps_existing_clients_and_checks_hold(engine):

@@ -9,8 +9,12 @@ from backend.startup.phase0_retirement_schema import (
     MIGRATION, RETIRED_COLUMNS, RETIRED_TABLES, verify,
 )
 from backend.startup.schema_runner import run_schema_migrations
+from backend.startup.the_engine_retirement_schema import RETIRED_COLUMNS as THE_ENGINE_COLUMNS
 
 pytestmark = pytest.mark.integration
+
+# Las columnas de The Engine las retira the_engine_retirement_v1.
+THE_ENGINE = "".join(f" - '{c}'" for t, c in sorted(THE_ENGINE_COLUMNS) if t == "clients")
 
 
 async def reset(engine):
@@ -61,7 +65,7 @@ async def test_upgrade_drops_retired_tables_and_columns_and_keeps_the_rest(engin
     async with engine.connect() as conn:
         client_before = await conn.scalar(text(
             "SELECT to_jsonb(c) - 'aov' - 'ltv' - 'conversion_rate' - 'business_model'"
-            " - 'seo_maturity_level' - 'cif' FROM clients c WHERE id=1"
+            " - 'seo_maturity_level' - 'cif'" + THE_ENGINE + " FROM clients c WHERE id=1"
         ))
     await deployment_schema.migrate_schema(engine)
     await deployment_schema.migrate_schema(engine)

@@ -415,10 +415,8 @@ class Client(UTCTimestampMixin, Base):
     next_invoice_date = Column(Date, nullable=True)
     last_invoiced_date = Column(Date, nullable=True)
     # The Engine (retirado el 28 nov 2026): ``engine_project_id`` y las métricas
-    # ``engine_*`` copiadas de él (también ``projects.engine_project_id``) ya no
-    # están en el ORM. Siguen en la BD hasta que las borre el paso
-    # ``the_engine_retirement_v1`` en el despliegue siguiente, para que el
-    # contenedor viejo, que aún las mapea, no falle durante el relevo
+    # ``engine_*`` copiadas de él (también ``projects.engine_project_id``) salieron
+    # del ORM y las borra de la BD el paso ``the_engine_retirement_v1``
     # (startup/the_engine_retirement_schema.py). ``engine_client_id`` /
     # ``engine_url`` (abajo) son de Engine v1, otra integración: se quedan.
     # ``vigil_slug`` (y la tabla ``vigil_summary``) siguen en la BD pero fuera del
