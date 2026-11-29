@@ -1,0 +1,18 @@
+{
+  "version": "20261129_the_engine_retirement_v1",
+  "drop_tables": [],
+  "drop_columns": {
+    "clients": [
+      "engine_project_id",
+      "engine_content_count",
+      "engine_keyword_count",
+      "engine_avg_position",
+      "engine_clicks_30d",
+      "engine_impressions_30d",
+      "engine_metrics_synced_at",
+      "engine_summary_data",
+      "engine_alerts_data"
+    ],
+    "projects": ["engine_project_id"]
+  }
+}

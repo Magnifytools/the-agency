@@ -307,13 +307,19 @@ admin_users, admin_settings
   `https://www.sage.com/es-es/` → `sage.com`, conserva `.com.es`/`.co.uk`); sin
   ninguno, la portada sin parámetro. Los datos de Engine sólo entran por la
   integración v1; nada de The Engine.
-- **Columnas pendientes de retirar**: `clients.engine_project_id`,
+- **Columnas de The Engine, retirada en dos despliegues**: `clients.engine_project_id`,
   `clients.engine_{content_count,keyword_count,avg_position,clicks_30d,
   impressions_30d,metrics_synced_at,summary_data,alerts_data}` y
-  `projects.engine_project_id` siguen en la BD y en el ORM (P12 las exige), sin
-  lectores ni escritores ni API. Retirarlas es un paso de `retirement_schema`
-  (ver "Errores conocidos"): mejor quitarlas del ORM en un despliegue y hacer el
-  `DROP` en el siguiente, para que el contenedor viejo no falle en el relevo.
+  `projects.engine_project_id`. **Paso 1** (este): fuera del ORM y de
+  `_ensure_columns`; el contrato `the_engine_retirement_v1` está en `RETIREMENTS`
+  de `schema_baseline`, así que P12 las perdona si no están (y, si están, sigue
+  comprobando su tipo), pero NO está en `MIGRATIONS`: la BD las conserva para que
+  el contenedor viejo, que aún las mapea, no falle en el relevo. **Paso 2** (el
+  despliegue siguiente, con el paso 1 ya en producción): añadir
+  `the_engine_retirement_schema.MIGRATION` al final de `MIGRATIONS` (`DROP COLUMN
+  IF EXISTS`). Lo guarda `tests/integration/test_the_engine_retirement_schema.py`.
+  La fila `engine` de `job_runtime` se queda: el estado de jobs sólo recorre el
+  catálogo, no se ve, y los pasos de esquema no tocan filas.
 
 ## Engine v1 (integración con engine.magnifytools.com, 28 nov 2026)
 - **Qué es**: decisión de David: The Agency = lista maestra de clientes, Engine =
@@ -1730,4 +1736,4 @@ cd mcp-server && .venv/bin/python -m pytest -q
 
 ---
 
-*Actualizado: 28 Nov 2026*
+*Actualizado: 29 Nov 2026*
