@@ -20,7 +20,7 @@ from backend.services.incident_client_conditions import (
 )
 from backend.services.incident_conditions import Condition
 from backend.services.incident_engine_conditions import (
-    ENGINE_CONDITIONS, collect_engine_conditions, engine_visibility_clause,
+    ENGINE_CONDITIONS, engine_visibility_clause,
 )
 from backend.services.incident_lead_conditions import (
     LEAD_CONDITIONS, collect_lead_conditions, lead_visibility_clause,
@@ -167,7 +167,6 @@ async def reconcile_recipient(db, user_id: int, *, now: datetime | None = None):
         candidates.update(await collect_web_conditions(db, user_id, now))
         candidates.update(await collect_timer_conditions(db, user_id, now))
         candidates.update(await collect_lead_conditions(db, user_id, now))
-        candidates.update(await collect_engine_conditions(db, user_id, now))
     legacy_sources = [and_(
         Notification.type == condition.kind,
         Notification.entity_type == condition.entity_type,
