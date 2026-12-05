@@ -240,6 +240,16 @@ def _property_error(exc: Exception, property_id: str) -> Ga4LiveError:
                                              "Prueba de nuevo en un momento.")
 
 
+async def run_report(prop: ClientProperty, body: dict) -> dict:
+    """`runReport` tal cual con la cuenta de `prop` (para quien arma su propio cuerpo,
+    p. ej. con dos rangos de fechas). Los errores se traducen con `property_error`."""
+    return await _run_report(prop.token, prop.property_id, body)
+
+
+def property_error(exc: Exception, property_id: str) -> Ga4LiveError:
+    return _property_error(exc, property_id)
+
+
 def pick_property(found: ClientProperty, requested: str | None) -> ClientProperty:
     """La del cliente (si se pide otra, error) con una cuenta que la vea."""
     if requested is not None and ga4_service.normalize_property(requested) != found.property_id:

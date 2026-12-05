@@ -1,0 +1,17 @@
+{
+  "version": "20261205_client_report_profile_v1",
+  "statements": [
+    "ALTER TABLE clients ADD COLUMN IF NOT EXISTS report_profile VARCHAR(20)",
+    "DO $$ BEGIN\n IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='public.clients'::regclass AND conname='ck_clients_report_profile') THEN\n  ALTER TABLE clients ADD CONSTRAINT ck_clients_report_profile CHECK (report_profile IS NULL OR report_profile IN ('local','leads','ecommerce','content'));\n END IF;\nEND $$"
+  ],
+  "columns": {
+    "report_profile": [
+      "varchar",
+      true,
+      20
+    ]
+  },
+  "checks": [
+    "ck_clients_report_profile"
+  ]
+}

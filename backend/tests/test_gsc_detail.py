@@ -202,6 +202,7 @@ _FORBIDDEN = re.compile(
     r"|Ga4LeadDaily|ga4_lead_daily|ga4_leads|client_leads|import_engine"
     r"|DigestSeoDetail|digest_seo_detail"
     r"|ClientEngineAlert|client_engine_alerts|engine_integration"
+    r"|client_metrics"
 )
 
 
@@ -240,6 +241,11 @@ def test_la_guardia_reconoce_la_foto_del_resumen_mensual():
         assert _FORBIDDEN.search(f"x = {name}")
     assert not any(p.name == "client_share_links.py" and "ai_utils" in p.read_text(encoding="utf-8")
                    for p in _ai_paths())
+
+
+def test_la_guardia_reconoce_la_pestana_metricas():
+    # Lee el detalle guardado de Search Console y los leads: fuera de la IA.
+    assert _FORBIDDEN.search("from backend.services import client_metrics")
 
 
 def test_la_guardia_reconoce_los_leads_y_lo_importado_de_engine():

@@ -48,7 +48,7 @@ async def test_upgrade_twice_keeps_clients_and_starts_empty(engine):
         # brand_terms y seo_page_groups llegan con pasos posteriores, vacíos; el
         # enlace con Engine v1 (engine_integration_v1), sin enlazar.
         after = await conn.scalar(text("SELECT to_jsonb(c) - 'brand_terms' - 'seo_page_groups' - 'ga4_lead_events' FROM clients c WHERE id=1"))
-        assert (after.pop("engine_client_id"), after.pop("engine_url")) == (None, None)
+        assert (after.pop("engine_client_id"), after.pop("engine_url"), after.pop("report_profile")) == (None, None, None)
         assert after == before
         for table in ("credentials", "credential_shares", "credential_access_log"):
             assert await conn.scalar(text(f"SELECT count(*) FROM {table}")) == 0

@@ -3,6 +3,9 @@ import type { Task } from "./task"
 import type { ProjectCreate } from "./project"
 import type { SeoPageGroup } from "./seo-control"
 
+/** Tipo de informe del cliente: decide las métricas clave de la pestaña Métricas. */
+export type ReportProfile = "local" | "leads" | "ecommerce" | "content"
+
 export type SeoTrend = "up" | "stable" | "down" | "drop_alert"
 
 export interface Client {
@@ -27,6 +30,8 @@ export interface Client {
   seo_page_groups?: SeoPageGroup[]
   // Leads por landing (GA4): eventos que cuentan como lead ("generate_lead_*" = prefijo)
   ga4_lead_events?: string[]
+  // Tipo de informe (pestaña Métricas): null = sin definir
+  report_profile?: ReportProfile | null
   // Semáforo SEO, derivado en backend de nuestro Search Console (gsc_daily)
   seo_clicks_change_pct: number | null
   seo_impressions_change_pct: number | null
@@ -72,6 +77,7 @@ export interface ClientCreate {
   // Control SEO: grupos de URL propios (el primero que acepta la página gana)
   seo_page_groups?: SeoPageGroup[]
   ga4_lead_events?: string[]
+  report_profile?: ReportProfile | null
   // Revenue intelligence
   is_internal?: boolean
   intermediary_name?: string | null

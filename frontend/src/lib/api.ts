@@ -9,6 +9,10 @@ import type {
   SeoImpact,
   SeoDecay,
   ClientSeoSummary,
+  ClientMetricsSummary,
+  ClientMetricsLive,
+  MetricsQuery,
+  PageSpeedResult,
   SeoGroupsResponse,
   SeoMoversParams,
   SeoMoversResponse,
@@ -964,6 +968,18 @@ export const clientStatusApi = {
     api.get<ClientStatusRow>(`/clients/${clientId}/status`).then((r) => r.data),
   portfolio: (cohort: ClientCohort = "external") =>
     api.get<ClientStatusRow[]>("/clients/portfolio", { params: { cohort } }).then((r) => r.data),
+}
+
+// --- Métricas (estilo Site Kit): lo importado + GA4 en vivo + PageSpeed ---
+export const clientMetricsApi = {
+  summary: (clientId: number, params: MetricsQuery) =>
+    api.get<ClientMetricsSummary>(`/clients/${clientId}/metrics`, { params }).then((r) => r.data),
+  /** Canales, landings y ecommerce de GA4 en vivo (cuota de Google: sólo al abrir la pestaña). */
+  analytics: (clientId: number, params: MetricsQuery) =>
+    api.get<ClientMetricsLive>(`/clients/${clientId}/metrics/analytics`, { params }).then((r) => r.data),
+  /** Una medición de PageSpeed (~20 s); `refresh` salta la caché de 6 h. */
+  pagespeed: (clientId: number, body: { strategy: "mobile" | "desktop"; refresh?: boolean }) =>
+    api.post<PageSpeedResult>(`/clients/${clientId}/metrics/pagespeed`, body, { timeout: 120_000 }).then((r) => r.data),
 }
 
 // --- Control SEO (Search Console por consulta y página; no va a la IA) ---
