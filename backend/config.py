@@ -83,6 +83,9 @@ class Settings(BaseSettings):
     # cada tarea completada. Apagada por defecto; en Railway, PUBLISH_CHECK_ENABLED=true.
     PUBLISH_CHECK_ENABLED: bool = False
     VOYAGE_API_KEY: Optional[str] = None
+    # Opcional: clave de Google Cloud para PageSpeed Insights (pestaña Métricas).
+    # Sin ella la API funciona con una cuota compartida pequeña.
+    PAGESPEED_API_KEY: Optional[str] = None
     AGENCY_TIMEZONE: str = "Europe/Madrid"
 
     # Google Calendar OAuth2

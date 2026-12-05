@@ -208,6 +208,10 @@ export const clientSeoKeys = {
   annotations: (clientId: number, from: string, to: string) => ["client-seo", clientId, "annotations", from, to] as const,
   impact: (clientId: number, params: object) => ["client-seo", clientId, "impact", params] as const,
   decay: (clientId: number) => ["client-seo", clientId, "decay"] as const,
+  // Métricas: bajo "client-seo" para que cambiar el tipo de informe o la marca las invalide.
+  metrics: (clientId: number, params: object) => ["client-seo", clientId, "metrics", params] as const,
+  metricsLive: (clientId: number, params: object) => ["client-seo", clientId, "metrics-live", params] as const,
+  pagespeed: (clientId: number, strategy: string) => ["client-seo", clientId, "pagespeed", strategy] as const,
 }
 
 export async function invalidateClientChange(queryClient: QueryClient, clientIds: number[] = []) {

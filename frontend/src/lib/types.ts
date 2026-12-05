@@ -11,6 +11,7 @@ export * from "./types/engine"
 export * from "./types/web"
 export * from "./types/web-health"
 export * from "./types/seo-control"
+export * from "./types/metrics"
 
 // --- Undo: journal de cambios ---
 // Una entrada = una acción del usuario (una transacción), no una fila tocada.

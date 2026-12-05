@@ -379,6 +379,10 @@ class Client(UTCTimestampMixin, Base):
             "engine_url IS NULL OR (engine_client_id IS NOT NULL AND engine_url ~ '^https?://')",
             name="ck_clients_engine_url",
         ),
+        CheckConstraint(
+            "report_profile IS NULL OR report_profile IN ('local','leads','ecommerce','content')",
+            name="ck_clients_report_profile",
+        ),
     )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
@@ -434,6 +438,10 @@ class Client(UTCTimestampMixin, Base):
     # ``update()`` (fuera del Deshacer: deshacer no puede desenlazar en Engine).
     engine_client_id = Column(UUID(as_uuid=True), nullable=True)
     engine_url = Column(String(500), nullable=True)
+    # Tipo de informe (migración ``client_report_profile_v1``): local | leads |
+    # ecommerce | content. Decide las métricas clave de la pestaña Métricas
+    # (``services/client_metrics.py``). ``None`` = sin definir.
+    report_profile = Column(String(20), nullable=True)
     # AI-generated onboarding intelligence
     onboarding_intelligence = Column(JSONB, nullable=True)
     # Per-client Slack digest template (null = default format)

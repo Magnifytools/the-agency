@@ -41,7 +41,7 @@ it("la política cuenta lo que hace desconectar y la retención del calendario",
 it("la política cuenta el detalle por consulta y página de Search Console y su retención", () => {
   renderPage(<PrivacyPage />)
   const text = (document.body.textContent ?? "").replace(/\s+/g, " ")
-  expect(text).toContain("Actualizada el 11 de noviembre de 2026")
+  expect(text).toContain("Actualizada el 5 de diciembre de 2026")
   expect(text).toContain("durante 120 días, guardamos esas mismas cifras por día para cada búsqueda (consulta) y cada página")
   expect(text).toContain("agregadas y anonimizadas en Search Console: no identifican a ninguna persona")
   expect(text).toContain("No guardamos países ni dispositivos")
@@ -65,7 +65,7 @@ it("la política cuenta el detalle por consulta y página de Search Console y su
 it("la política cuenta el total mensual por búsqueda (historial de posiciones) y su retención", () => {
   renderPage(<PrivacyPage />)
   const text = (document.body.textContent ?? "").replace(/\s+/g, " ")
-  expect(text).toContain("Actualizada el 11 de noviembre de 2026")
+  expect(text).toContain("Actualizada el 5 de diciembre de 2026")
   expect(text).toContain("Pasados esos 120 días, de cada búsqueda sólo conservamos un total por mes (clics, impresiones y posición media), durante un máximo de 16 meses y mientras la web esté asociada a un cliente activo")
   expect(text).toContain("El total mensual por búsqueda se conserva como mucho 16 meses y se borra antes si la web deja de estar asociada a un cliente activo")
   expect(text).toContain("el borrado incluye el detalle por búsqueda y página, el total mensual por búsqueda")

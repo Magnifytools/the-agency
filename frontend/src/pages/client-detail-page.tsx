@@ -28,6 +28,7 @@ import { ClientSettingsTab } from "@/components/clients/client-settings-tab"
 import { BrandTermsNotice } from "@/components/clients/brand-terms-notice"
 import { ClientDigestVersions } from "@/components/clients/client-digest-versions"
 import { SeoControlTab } from "@/components/clients/seo-control/seo-control-tab"
+import { MetricsTab } from "@/components/clients/metrics/metrics-tab"
 import { LocalReportTab } from "@/components/clients/local-report/local-report-tab"
 import { FichaTab } from "@/components/clients/ficha-tab"
 import { useAuth } from "@/context/auth-context"
@@ -89,7 +90,7 @@ export default function ClientDetailPage() {
   const [creatingTask, setCreatingTask] = useState(false)
   const [whatIfOpen, setWhatIfOpen] = useState(false)
 
-  const validTabs = ["ficha", "contexto", "actividad", "tareas", "proyectos", "resumenes", "comunicaciones", "contactos", "panel", "tiempo", "control_seo", "ajustes", "facturas", "accesos", "web", "peticiones", "informe_local"] as const
+  const validTabs = ["ficha", "contexto", "actividad", "tareas", "proyectos", "resumenes", "comunicaciones", "contactos", "panel", "tiempo", "control_seo", "ajustes", "facturas", "accesos", "web", "peticiones", "informe_local", "metricas"] as const
   type Tab = (typeof validTabs)[number]
 
   // Pestaña -> módulo que la sirve. Si el módulo está oculto, sus endpoints no
@@ -104,6 +105,8 @@ export default function ClientDetailPage() {
   const TAB_PERMISSION: Partial<Record<Tab, string>> = {
     // Control SEO lee /api/clients/{id}/seo: lectura de clientes (la de la ficha).
     control_seo: "clients",
+    // Métricas lee /api/clients/{id}/metrics: lectura de clientes.
+    metricas: "clients",
     tareas: "tasks",
     proyectos: "projects",
     resumenes: "digests",
@@ -327,6 +330,8 @@ export default function ClientDetailPage() {
             key: "outputs",
             label: "Resultados",
             tabs: [
+              // Métricas (estilo Site Kit): Search Console, GA4 y velocidad según el tipo de informe.
+              ...(isTabVisible("metricas") ? (["metricas"] as TabKey[]) : []),
               ...(isTabVisible("resumenes") ? (["resumenes"] as TabKey[]) : []),
               // Informe SEO local: sale de Search Console, así que pide propiedad.
               ...(client.gsc_url && isTabVisible("informe_local") ? (["informe_local"] as TabKey[]) : []),
@@ -375,6 +380,7 @@ export default function ClientDetailPage() {
           resumenes: "Resúmenes",
           comunicaciones: "Comunicaciones",
           control_seo: "Control SEO",
+          metricas: "Métricas",
           contactos: "Contactos",
           accesos: "Accesos",
           web: "Web",
@@ -700,6 +706,10 @@ export default function ClientDetailPage() {
             )}
           </CardContent>
         </Card>
+      )}
+
+      {activeTab === "metricas" && (
+        <MetricsTab client={client} onOpenSettings={() => setSearchParams({ tab: "ajustes", foco: "informe" }, { replace: true })} />
       )}
 
       {/* Tab: Control SEO (Search Console por consulta y página) */}

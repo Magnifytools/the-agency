@@ -776,6 +776,39 @@ admin_users, admin_settings
   No lee `ga4_daily` ni nada guardado y no guarda nada. MCP: `ga4_query` y
   `ga4_properties` (READ). Tests: `tests/test_ga4_live.py`.
 
+## Pestaña Métricas y tipo de informe (estilo Site Kit, dic 2026)
+- **Tipo de informe** (`clients.report_profile`, migración `client_report_profile_v1`,
+  CHECK `local|leads|ecommerce|content`, NULL = sin definir): Ajustes → «Tipo de
+  informe» (`client-report-profile-card.tsx`, `?tab=ajustes&foco=informe`), se guarda
+  al elegir con el PUT del cliente (entra en el Deshacer). Decide las métricas
+  clave (`KEY_METRICS` en `services/client_metrics.py`) y, más adelante, las
+  secciones del informe mensual automático (fase 2, sin hacer).
+- **Pestaña «Métricas»** (Resultados, la primera; lectura de `clients`):
+  `components/clients/metrics/`. Periodo 7/28/90 días (acaban en el último día
+  con datos de TODAS las fuentes del cliente, `data_anchor`), mes pasado o rango
+  propio (≤ 366 días, antes de hoy). Compara con el periodo anterior de igual
+  duración (mes natural → mes anterior) y con el año anterior (mes natural → el
+  mismo mes; si no, 364 días antes para casar días de la semana). Un periodo sin
+  datos importados enteros → `null`, nunca cero.
+- **API** (`api/routes/client_metrics.py`, mismo 404 que `/{id}/status`):
+  `GET /{id}/metrics` lee SÓLO lo importado (`gsc_daily`, `gsc_query_daily`/
+  `gsc_page_daily` si el periodo cae en los 120 días, `ga4_daily`,
+  `ga4_lead_daily`): totales, serie diaria, top 10 búsquedas/páginas y marca /
+  genéricas / ocultas. `GET /{id}/metrics/analytics`: canales, landings y
+  (ecommerce) compras/ingresos de GA4 EN VIVO (`ga4_live.run_report`, caché en
+  proceso 30 min, no se guarda). `POST /{id}/metrics/pagespeed` (`services/pagespeed.py`):
+  PageSpeed Insights de `Client.website` (laboratorio + CrUX de la página o del
+  dominio), caché en proceso 6 h, `refresh` la salta; POST porque tarda ~20 s y
+  gasta cuota; se mide al pulsar. `PAGESPEED_API_KEY` opcional (cabecera, nunca
+  en la URL). Los dos en vivo: `metrics_live_limiter` 20/min por persona.
+- **Google Business Profile**: con tipo `local`, `business_profile: not_available`
+  y una tarjeta que lo explica. Falta el acceso a la Business Profile Performance
+  API (se pide a Google; sin él no hay llamadas, búsquedas ni rutas de la ficha).
+- Fuera de la IA y del MCP (el detalle guardado de Search Console, como siempre).
+  Query keys bajo `["client-seo", id, ...]`: guardar el cliente las invalida.
+  Tests: `tests/test_client_metrics.py`, `tests/integration/test_client_metrics_integration.py`,
+  `test_client_report_profile_schema.py`, `metrics-tab.test.tsx`, `lib/metrics.test.ts`.
+
 ## Informe mensual SEO local (Cigarral de Caravantes, 30 oct 2026)
 - **Qué es**: el informe HTML (con el PDF incrustado) + PDF de la plantilla
   aprobada por el cliente, generado desde The Agency. Pestaña "Informe SEO
@@ -1736,4 +1769,4 @@ cd mcp-server && .venv/bin/python -m pytest -q
 
 ---
 
-*Actualizado: 29 Nov 2026*
+*Actualizado: 5 Dic 2026*

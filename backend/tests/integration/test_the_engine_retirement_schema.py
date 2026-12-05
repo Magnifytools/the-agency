@@ -28,6 +28,8 @@ LEGACY = {
 }
 # Engine v1 (engine_integration_v1) es otra integración y se queda entera.
 ENGINE_V1 = {("clients", "engine_client_id"), ("clients", "engine_url")}
+# Pasos publicados después de este (aditivos): llegan vacíos.
+LATER = {("clients", "report_profile")}
 
 
 async def reset(engine):
@@ -46,7 +48,7 @@ async def rows_without_legacy(conn):
     """Cada cliente y proyecto, entero salvo las columnas retiradas."""
     out = {}
     for table in ("clients", "projects"):
-        legacy = sorted(c for t, c in LEGACY if t == table)
+        legacy = sorted(c for t, c in LEGACY | LATER if t == table)
         rows = (await conn.execute(text(
             f"SELECT to_jsonb(r) - CAST(:legacy AS text[]) FROM {table} r ORDER BY id"
         ), {"legacy": legacy})).scalars().all()
@@ -96,9 +98,13 @@ def test_contract_only_retires_the_engine_columns():
     assert ENGINE_V1 <= mapped
 
 
-def test_the_drop_is_the_last_published_step():
-    assert deployment_schema.MIGRATIONS[-1] is MIGRATION
-    assert deployment_schema.EXPECTED_SCHEMA_VERSION == "20261129_the_engine_retirement_v1"
+def test_the_drop_is_published_after_the_engine_integration():
+    # Paso 2 en MIGRATIONS (después de la integración v1); los pasos posteriores
+    # (p. ej. `client_report_profile_v1`) van detrás.
+    from backend.startup.engine_integration_schema import MIGRATION as ENGINE_INTEGRATION
+    migrations = deployment_schema.MIGRATIONS
+    assert migrations.index(MIGRATION) == migrations.index(ENGINE_INTEGRATION) + 1
+    assert MIGRATION.version == "20261129_the_engine_retirement_v1"
 
 
 async def test_new_orm_works_on_the_database_that_still_has_them(engine):
@@ -107,6 +113,10 @@ async def test_new_orm_works_on_the_database_that_still_has_them(engine):
     async with engine.connect() as conn:
         for migration in deployment_schema.MIGRATIONS[:deployment_schema.MIGRATIONS.index(MIGRATION)]:
             await migration.verify(conn)
+    # El ORM de hoy mapea también columnas de pasos posteriores (aditivos).
+    async with engine.begin() as conn:
+        for migration in deployment_schema.MIGRATIONS[deployment_schema.MIGRATIONS.index(MIGRATION) + 1:]:
+            await migration.apply(conn)
     await check_database_ready(engine)
     async with AsyncSession(engine) as db:
         client = (await db.execute(select(Client).where(Client.id == 1))).scalar_one()
@@ -155,7 +165,7 @@ async def test_upgrade_drops_only_those_columns_and_keeps_every_row(engine):
     await deployment_schema.check_deployment_ready(engine)
     await check_database_ready(engine)
     async with engine.begin() as conn:
-        assert await columns(conn) == before_columns - LEGACY
+        assert await columns(conn) == (before_columns - LEGACY) | LATER
         assert ENGINE_V1 <= await columns(conn)
         assert await rows_without_legacy(conn) == before
         await MIGRATION.apply(conn)  # idempotente: DROP COLUMN IF EXISTS
