@@ -825,8 +825,10 @@ admin_users, admin_settings
   y una tarjeta que lo explica. Falta el acceso a la Business Profile Performance
   API (se pide a Google; sin él no hay llamadas, búsquedas ni rutas de la ficha).
   Google exige que quien lo pide gestione una ficha verificada desde hace más de
-  60 días; a 6 dic 2026 ninguna cuenta nuestra la tiene y la solicitud está sin
-  enviar (borrador en `tasks/current/2026-12-05-metricas-informes/`).
+  60 días: se pidió el 6 dic 2026 con la cuenta que gestiona Cigarral de
+  Caravantes, para el proyecto `agency-492805` (caso de Google 9-7495000042123,
+  revisión de 7–10 días laborables). Pasos tras la aprobación en
+  `tasks/current/2026-12-05-metricas-informes/solicitud-api-google-business.md`.
 - Fuera de la IA y del MCP (el detalle guardado de Search Console, como siempre).
   Query keys bajo `["client-seo", id, ...]`: guardar el cliente las invalida.
   Tests: `tests/test_client_metrics.py`, `tests/integration/test_client_metrics_integration.py`,
