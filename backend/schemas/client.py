@@ -1,5 +1,5 @@
 from __future__ import annotations
-from typing import Optional
+from typing import Literal, Optional
 
 from datetime import datetime
 from uuid import UUID
@@ -8,6 +8,9 @@ from backend.db.models import ContractType, ClientStatus
 from backend.services.ga4_leads import clean_lead_events
 from backend.services.seo_control import clean_brand_terms, clean_page_groups
 from backend.services.seo_traffic import SeoTrend
+
+# Tipo de informe del cliente (pestaña Métricas e informe mensual).
+ReportProfile = Literal["local", "leads", "ecommerce", "content"]
 
 
 class ClientCreate(BaseModel):
@@ -79,6 +82,10 @@ class ClientUpdate(BaseModel):
         # null = vuelve al valor por defecto (la columna no admite NULL).
         return clean_lead_events(value)
 
+    # Tipo de informe: decide las métricas clave de la pestaña Métricas.
+    # null = sin definir.
+    report_profile: Optional[ReportProfile] = None
+
 
 class ClientResponse(BaseModel):
     id: int
@@ -96,6 +103,7 @@ class ClientResponse(BaseModel):
     brand_terms: list[str] = Field(default_factory=list)
     seo_page_groups: list[dict] = Field(default_factory=list)
     ga4_lead_events: list[str] = Field(default_factory=lambda: ["generate_lead"])
+    report_profile: Optional[ReportProfile] = None
     # Revenue intelligence
     is_internal: bool = False
     intermediary_name: Optional[str] = None

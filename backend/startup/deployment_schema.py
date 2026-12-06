@@ -61,6 +61,7 @@ from backend.startup.alert_settings_notify_retirement_schema import (
     MIGRATION as ALERT_SETTINGS_NOTIFY_RETIREMENT_MIGRATION,
 )
 from backend.startup.the_engine_retirement_schema import MIGRATION as THE_ENGINE_RETIREMENT_MIGRATION
+from backend.startup.client_report_profile_schema import MIGRATION as CLIENT_REPORT_PROFILE_MIGRATION
 
 MIGRATIONS = (
     *schema_baseline.MIGRATIONS, JOB_RUNTIME_MIGRATION, INBOX_RECOVERY_MIGRATION,
@@ -89,6 +90,7 @@ MIGRATIONS = (
     DIGEST_PERIOD_SKIPS_MIGRATION,
     ENGINE_INTEGRATION_MIGRATION,
     THE_ENGINE_RETIREMENT_MIGRATION,
+    CLIENT_REPORT_PROFILE_MIGRATION,
 )
 EXPECTED_SCHEMA_VERSION = MIGRATIONS[-1].version
 

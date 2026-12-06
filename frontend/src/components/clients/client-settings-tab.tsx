@@ -14,6 +14,7 @@ import { getErrorMessage } from "@/lib/utils"
 import { useAuth } from "@/context/auth-context"
 import { invalidateClientChange } from "@/lib/query-keys"
 import { ClientBingCard } from "@/components/clients/client-bing-card"
+import { ClientReportProfileCard } from "@/components/clients/client-report-profile-card"
 import { ClientEngineLinkCard } from "@/components/clients/client-engine-link-card"
 import { ClientShareLinkCard } from "@/components/clients/client-share-link-card"
 import { ClientSlackCard } from "@/components/web/client-slack-card"
@@ -26,7 +27,9 @@ interface Props {
   focus?: string | null
 }
 
-const FOCUS_TARGETS: Record<string, string> = { marca: "terminos-de-marca", bing: "bing-webmaster", engine: "cliente-en-engine" }
+const FOCUS_TARGETS: Record<string, string> = {
+  marca: "terminos-de-marca", bing: "bing-webmaster", engine: "cliente-en-engine", informe: "tipo-de-informe",
+}
 
 export function ClientSettingsTab({ client, focus = null }: Props) {
   // Desde el aviso de la ficha: lleva directo a los términos de marca.
@@ -93,6 +96,9 @@ export function ClientSettingsTab({ client, focus = null }: Props) {
 
   return (
     <div className="space-y-6">
+      {/* Tipo de informe: decide las métricas clave de la pestaña Métricas. */}
+      <ClientReportProfileCard client={client} canWrite={canWriteClients} />
+
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">

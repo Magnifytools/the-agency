@@ -21,7 +21,7 @@ THE_ENGINE = "".join(f" - '{c}'" for t, c in sorted(THE_ENGINE_COLUMNS) if t == 
 # llegan vacías (vigil_slug, brand_terms, seo_page_groups); el resto de la fila no cambia.
 CLIENT_ROWS = "SELECT to_jsonb(c)" + "".join(
     f" - '{column}'" for table, column in sorted(RETIRED_COLUMNS) if table == "clients"
-) + THE_ENGINE + " - 'vigil_slug' - 'brand_terms' - 'seo_page_groups' - 'ga4_lead_events' - 'engine_client_id' - 'engine_url' FROM clients c"
+) + THE_ENGINE + " - 'vigil_slug' - 'brand_terms' - 'seo_page_groups' - 'ga4_lead_events' - 'engine_client_id' - 'engine_url' - 'report_profile' FROM clients c"
 
 
 async def reset(engine):

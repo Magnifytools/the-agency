@@ -14,7 +14,7 @@ import { Link } from "react-router-dom"
  */
 
 const CONTACT = "david@magnify.ing"
-const UPDATED = "11 de noviembre de 2026"
+const UPDATED = "5 de diciembre de 2026"
 
 function LegalLayout({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -172,6 +172,10 @@ export function PrivacyPage() {
         canal, página de entrada, fuente, campaña, dispositivo, país, ciudad o evento), y The Agency pasa la
         respuesta a Claude sin guardarla. Para el informe mensual SEO local, consulta las sesiones y los usuarios
         nuevos por canal del periodo, del anterior y del año anterior, y los guarda con cada versión del informe.
+        En la pestaña Métricas de la ficha del cliente consulta en el momento las visitas, las conversiones y la
+        interacción por canal, las visitas por página de entrada y, en tiendas online, las compras y los
+        ingresos del periodo y del anterior; esa respuesta sólo se reutiliza 30 minutos en memoria y no se guarda
+        ni va a la IA.
       </p>
       <h3>Google Calendar (permiso calendar.readonly)</h3>
       <p>
@@ -327,7 +331,10 @@ export function PrivacyPage() {
           users, key events, page views and engagement by channel, landing page, source, campaign, device,
           country, city or event); the answer goes to Claude and is not stored. For the monthly local SEO report
           we query sessions and new users by channel for the period, the previous one and a year earlier, and
-          store them with each version of the report.
+          store them with each version of the report. The client's Metrics tab queries on demand sessions, key
+          events and engagement by channel, sessions by landing page and, for online shops, purchases and revenue
+          for the period and the previous one; that answer is only reused for 30 minutes in memory, is not stored
+          and does not go to AI.
         </p>
         <p>
           <strong>Google Calendar (calendar.readonly)</strong>: each user may connect their own calendar. We

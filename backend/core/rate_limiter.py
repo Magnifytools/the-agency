@@ -277,3 +277,22 @@ class EngineRefreshLimiter:
 
 # «Actualizar» de la tarjeta «SEO · Engine»: resumen + alertas (dos llamadas).
 engine_refresh_limiter = EngineRefreshLimiter()
+
+
+class MetricsLiveLimiter:
+    """Sliding-window limiter for the live blocks of the Métricas tab (GA4 and PageSpeed), per user."""
+
+    def __init__(self) -> None:
+        self._limiter = _SlidingWindowLimiter(
+            prefix="rate:metrics-live",
+            detail_fn=lambda _max_requests, _window_seconds: (
+                "Demasiadas consultas en vivo seguidas. Espera un minuto."
+            ),
+        )
+
+    def check(self, key: str | int, max_requests: int, window_seconds: int) -> None:
+        self._limiter.check(key, max_requests, window_seconds)
+
+
+# Canales de GA4 en vivo (2-3 llamadas) y PageSpeed (una medición, ~20 s).
+metrics_live_limiter = MetricsLiveLimiter()

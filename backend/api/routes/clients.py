@@ -357,7 +357,7 @@ async def update_client(
         "monthly_budget", "status", "notes", "is_internal", "ga4_property_id",
         "gsc_url", "context",
         "vat_number", "slack_template", "brand_terms", "seo_page_groups",
-        "ga4_lead_events",
+        "ga4_lead_events", "report_profile",
     }
     for field, value in update_data.items():
         if field in _UPDATABLE_CLIENT_FIELDS:
