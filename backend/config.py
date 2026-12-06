@@ -82,6 +82,11 @@ class Settings(BaseSettings):
     # Revisión tras publicar (job ``publish_checks``, lock 19): mira el enlace de
     # cada tarea completada. Apagada por defecto; en Railway, PUBLISH_CHECK_ENABLED=true.
     PUBLISH_CHECK_ENABLED: bool = False
+    # Borradores automáticos del informe mensual (services/monthly_drafts.py): llama a
+    # Claude por cliente. Apagado por defecto; en Railway, MONTHLY_DRAFTS_ENABLED=true.
+    MONTHLY_DRAFTS_ENABLED: bool = False
+    # Desde qué día del mes se preparan (GA4 da el mes por cerrado unos días después).
+    MONTHLY_DRAFTS_DAY: int = 3
     VOYAGE_API_KEY: Optional[str] = None
     # Opcional: clave de Google Cloud para PageSpeed Insights (pestaña Métricas).
     # Sin ella la API funciona con una cuota compartida pequeña.

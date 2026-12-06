@@ -35,8 +35,10 @@ async def published_previous(engine):
         await conn.execute(text("CREATE UNIQUE INDEX uq_time_entries_active_timer ON time_entries(user_id) WHERE minutes IS NULL"))
 
 
-def test_esta_al_final_del_plan():
-    assert deployment_schema.MIGRATIONS[-1] is MIGRATION
+def test_va_despues_de_la_retirada_de_the_engine():
+    from backend.startup.the_engine_retirement_schema import MIGRATION as THE_ENGINE_RETIREMENT
+    migrations = deployment_schema.MIGRATIONS
+    assert migrations.index(MIGRATION) == migrations.index(THE_ENGINE_RETIREMENT) + 1
     assert MIGRATION.version == "20261205_client_report_profile_v1"
 
 

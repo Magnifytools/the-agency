@@ -30,6 +30,8 @@ LEGACY = {
 ENGINE_V1 = {("clients", "engine_client_id"), ("clients", "engine_url")}
 # Pasos publicados después de este (aditivos): llegan vacíos.
 LATER = {("clients", "report_profile")}
+# Tablas nuevas de pasos posteriores (no tocan clients ni projects).
+LATER_TABLES = {("digest_kpi_snapshots", c) for c in ("digest_id", "site_url", "payload", "computed_at")}
 
 
 async def reset(engine):
@@ -165,7 +167,7 @@ async def test_upgrade_drops_only_those_columns_and_keeps_every_row(engine):
     await deployment_schema.check_deployment_ready(engine)
     await check_database_ready(engine)
     async with engine.begin() as conn:
-        assert await columns(conn) == (before_columns - LEGACY) | LATER
+        assert await columns(conn) == (before_columns - LEGACY) | LATER | LATER_TABLES
         assert ENGINE_V1 <= await columns(conn)
         assert await rows_without_legacy(conn) == before
         await MIGRATION.apply(conn)  # idempotente: DROP COLUMN IF EXISTS

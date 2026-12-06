@@ -262,6 +262,21 @@ async def _engine_v1_once():
         raise JobFailure("partial_failure")
 
 
+async def _monthly_drafts_once():
+    """Borradores automáticos del informe mensual (services/monthly_drafts.py)."""
+    from backend.db.database import async_session
+    from backend.services.job_runtime import JobFailure
+    from backend.services.monthly_drafts import run
+
+    async with async_session() as session:
+        result = await run(session)
+    if result.generated or result.failed:
+        logging.info("Monthly drafts: %d generated, %d skipped, %d failed",
+                     len(result.generated), len(result.skipped), len(result.failed))
+    if result.status in ("provider_unavailable", "partial_failure"):
+        raise JobFailure(result.status)
+
+
 # ── Retention cleanup ───────────────────────────────────────
 
 async def _retention_cleanup_once():
@@ -419,6 +434,7 @@ def start_background_tasks() -> list[asyncio.Task]:
         "extension_release": ("extension-release", _extension_release_once),
         "calendar_blocks": ("calendar-blocks", _calendar_blocks_once),
         "engine_v1": ("engine-v1-sync", _engine_v1_once),
+        "monthly_drafts": ("monthly-drafts", _monthly_drafts_once),
     }
 
     for key, (task_name, operation) in operations.items():

@@ -11,7 +11,7 @@ from datetime import date
 
 from backend.db.models import DigestTone
 from backend.schemas.digest import DigestContent, DigestItem
-from backend.services import digest_engine, digest_ga4, digest_seo
+from backend.services import digest_engine, digest_ga4, digest_kpis, digest_seo
 from backend.services.digest_periods import format_digest_period
 
 # ---------------------------------------------------------------------------
@@ -49,6 +49,11 @@ def _ga4_block(content: DigestContent, ga4: dict | None) -> dict | None:
     return ga4 if content.include_ga4 and digest_ga4.is_available(ga4) else None
 
 
+def _kpis_block(content: DigestContent, kpis: dict | None) -> dict | None:
+    """Los indicadores clave del tipo de informe, si los hay y no se han quitado en el editor."""
+    return kpis if content.include_kpis and digest_kpis.is_available(kpis) else None
+
+
 def _engine_block(content: DigestContent, engine: dict | None) -> dict | None:
     """El bloque «SEO (Engine)», si hay datos y no se ha quitado en el editor."""
     return engine if content.include_engine and digest_engine.is_available(engine) else None
@@ -83,6 +88,7 @@ def render_discord(
     seo: dict | None = None,
     ga4: dict | None = None,
     engine: dict | None = None,
+    kpis: dict | None = None,
 ) -> str:
     """Render digest content as Discord-formatted Markdown message."""
     titles = _section_titles(tone)
@@ -117,6 +123,10 @@ def render_discord(
             lines.append(f"• {item.title}{desc}")
         lines.append("")
 
+    kpis_block = _kpis_block(content, kpis)
+    if kpis_block:
+        lines.extend(digest_kpis.render_text(kpis_block, bold="**"))
+        lines.append("")
     seo_block = _seo_block(content, seo)
     if seo_block:
         lines.extend(digest_seo.render_text(seo_block, bold="**"))
@@ -146,6 +156,7 @@ def render_slack(
     seo: dict | None = None,
     ga4: dict | None = None,
     engine: dict | None = None,
+    kpis: dict | None = None,
 ) -> str:
     """Render digest content as Slack mrkdwn text (paste-friendly).
 
@@ -153,8 +164,8 @@ def render_slack(
     Otherwise uses the default Magnify format.
     """
     if slack_template:
-        return _render_slack_custom(content, slack_template, period_start, period_end, seo, ga4, engine)
-    return _render_slack_default(content, tone, period_start, period_end, seo, ga4, engine)
+        return _render_slack_custom(content, slack_template, period_start, period_end, seo, ga4, engine, kpis)
+    return _render_slack_default(content, tone, period_start, period_end, seo, ga4, engine, kpis)
 
 
 def _render_slack_default(
@@ -165,6 +176,7 @@ def _render_slack_default(
     seo: dict | None = None,
     ga4: dict | None = None,
     engine: dict | None = None,
+    kpis: dict | None = None,
 ) -> str:
     """Default Slack format — Magnify standard."""
     titles = _section_titles(tone)
@@ -190,6 +202,10 @@ def _render_slack_default(
                     lines.append(f"  {item.description}")
             lines.append("")
 
+    kpis_block = _kpis_block(content, kpis)
+    if kpis_block:
+        lines.extend(digest_kpis.render_text(kpis_block, bold="*"))
+        lines.append("")
     seo_block = _seo_block(content, seo)
     if seo_block:
         lines.extend(digest_seo.render_text(seo_block, bold="*"))
@@ -217,6 +233,7 @@ def _render_slack_custom(
     seo: dict | None = None,
     ga4: dict | None = None,
     engine: dict | None = None,
+    kpis: dict | None = None,
 ) -> str:
     """Custom per-client Slack format based on template config."""
     lines: list[str] = []
@@ -272,6 +289,10 @@ def _render_slack_custom(
 
         lines.append("")
 
+    kpis_block = _kpis_block(content, kpis)
+    if kpis_block:
+        lines.extend(digest_kpis.render_text(kpis_block, bold="*"))
+        lines.append("")
     seo_block = _seo_block(content, seo)
     if seo_block:
         lines.extend(digest_seo.render_text(seo_block, bold="*"))
@@ -368,6 +389,7 @@ def render_email(
     seo: dict | None = None,
     ga4: dict | None = None,
     engine: dict | None = None,
+    kpis: dict | None = None,
 ) -> str:
     """Render digest content as a clean, minimal HTML email."""
     titles = _section_titles(tone)
@@ -384,6 +406,9 @@ def render_email(
     sections_html += _render_section_email(titles["done"], content.sections.done, _SECTION_COLORS["done"])
     sections_html += _render_section_email(titles["need"], content.sections.need, _SECTION_COLORS["need"])
     sections_html += _render_section_email(titles["next"], content.sections.next, _SECTION_COLORS["next"])
+    kpis_block = _kpis_block(content, kpis)
+    if kpis_block:
+        sections_html += digest_kpis.render_html(kpis_block, esc=_esc, dark=_DARK, gray=_GRAY, border=_BORDER)
     seo_block = _seo_block(content, seo)
     if seo_block:
         sections_html += digest_seo.render_html(seo_block, esc=_esc, dark=_DARK, gray=_GRAY, border=_BORDER)
@@ -470,6 +495,7 @@ def render_email_plain(
     seo: dict | None = None,
     ga4: dict | None = None,
     engine: dict | None = None,
+    kpis: dict | None = None,
 ) -> str:
     """Render digest content as plain text for email (no HTML)."""
     titles = _section_titles(tone)
@@ -503,6 +529,10 @@ def render_email_plain(
             lines.append(f"  - {item.title}{desc}")
         lines.append("")
 
+    kpis_block = _kpis_block(content, kpis)
+    if kpis_block:
+        lines.extend(digest_kpis.render_text(kpis_block))
+        lines.append("")
     seo_block = _seo_block(content, seo)
     if seo_block:
         lines.extend(digest_seo.render_text(seo_block))

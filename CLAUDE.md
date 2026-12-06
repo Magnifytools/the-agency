@@ -801,13 +801,38 @@ admin_users, admin_settings
   dominio), caché en proceso 6 h, `refresh` la salta; POST porque tarda ~20 s y
   gasta cuota; se mide al pulsar. `PAGESPEED_API_KEY` opcional (cabecera, nunca
   en la URL). Los dos en vivo: `metrics_live_limiter` 20/min por persona.
+- **Indicadores clave en el resumen mensual** (`services/digest_kpis.py`): las
+  métricas clave del tipo de informe del mes natural, frente al mes anterior y al
+  año anterior (sin tipo, no hay bloque). Llevan marca/genéricas y leads, así que
+  NO van en `raw_context`: tabla `digest_kpi_snapshots` (migración
+  `digest_kpi_snapshot_v1`, PK `digest_id` en cascada, `site_url` para la retención
+  y la purga del detalle como `digest_seo_details`). Mismas reglas que la foto del
+  mes: se recalculan al pintar mientras la versión no ha salido de la app y después
+  se lee lo guardado; la página pública sólo lee. Se pintan con código antes del
+  bloque SEO en email, texto, Slack, Discord y PDF; `content.include_kpis` los
+  quita; en el editor, `DigestKpisPanel` (con `kpis` de `GET /api/digests/{id}`).
+  Mes sin cerrar en alguna fuente → «Cifras provisionales».
+- **Borradores automáticos** (`services/monthly_drafts.py`, job `monthly_drafts`,
+  **lock 24**, diario, **apagado por defecto**: `MONTHLY_DRAFTS_ENABLED=true`): desde
+  el día `MONTHLY_DRAFTS_DAY` (3) prepara el resumen del mes anterior de cada fila
+  mensual elegible de «Para entregar» (`preview_items`: fuera saltados, ya
+  existentes e informe SEO local) con `generate_locked_digest` (autor = responsable,
+  clave `auto-monthly:{cliente}:{mes}`, tono del último resumen o cercano) y avisa
+  al responsable (`digest_generated`, enlace al editor). Nunca entrega: queda como
+  borrador para revisar. Máx. 10 por pasada; un fallo de la IA no guarda nada y el
+  cliente sigue elegible para la pasada siguiente.
 - **Google Business Profile**: con tipo `local`, `business_profile: not_available`
   y una tarjeta que lo explica. Falta el acceso a la Business Profile Performance
   API (se pide a Google; sin él no hay llamadas, búsquedas ni rutas de la ficha).
+  Google exige que quien lo pide gestione una ficha verificada desde hace más de
+  60 días; a 6 dic 2026 ninguna cuenta nuestra la tiene y la solicitud está sin
+  enviar (borrador en `tasks/current/2026-12-05-metricas-informes/`).
 - Fuera de la IA y del MCP (el detalle guardado de Search Console, como siempre).
   Query keys bajo `["client-seo", id, ...]`: guardar el cliente las invalida.
   Tests: `tests/test_client_metrics.py`, `tests/integration/test_client_metrics_integration.py`,
-  `test_client_report_profile_schema.py`, `metrics-tab.test.tsx`, `lib/metrics.test.ts`.
+  `test_client_report_profile_schema.py`, `metrics-tab.test.tsx`, `lib/metrics.test.ts`,
+  `tests/test_digest_kpis.py`, `tests/integration/test_monthly_drafts_integration.py`,
+  `test_digest_kpi_snapshot_schema.py`, `digest-kpis-panel.test.tsx`.
 
 ## Informe mensual SEO local (Cigarral de Caravantes, 30 oct 2026)
 - **Qué es**: el informe HTML (con el PDF incrustado) + PDF de la plantilla
@@ -1769,4 +1794,4 @@ cd mcp-server && .venv/bin/python -m pytest -q
 
 ---
 
-*Actualizado: 5 Dic 2026*
+*Actualizado: 6 Dic 2026*

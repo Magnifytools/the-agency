@@ -2229,6 +2229,21 @@ class DigestSeoDetail(Base):
     computed_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
+class DigestKpiSnapshot(Base):
+    """Indicadores clave del mes de un resumen mensual según el tipo de informe del
+    cliente (`services/digest_kpis.py`). Se pintan con código; nunca van a la IA
+    (incluyen marca/genéricas del detalle y leads). Mientras el resumen no ha salido
+    de la app se recalculan al pintarlo; después son lo que se envió. Fuera del
+    Deshacer y con la retención del detalle de Search Console (`site_url`)."""
+    __tablename__ = "digest_kpi_snapshots"
+    __table_args__ = (Index("ix_digest_kpi_snapshots_site_url", "site_url"),)
+
+    digest_id = Column(Integer, ForeignKey("weekly_digests.id", ondelete="CASCADE"), primary_key=True)
+    site_url = Column(String(255), nullable=True)
+    payload = Column(JSONB, nullable=False)
+    computed_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
 class GscPageDaily(Base):
     """Cifras diarias finales por página de una propiedad (sólo los últimos 120 días).
 

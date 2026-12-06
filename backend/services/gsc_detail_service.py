@@ -43,7 +43,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from backend.db.bulk import insert_chunks
 from backend.db.models import (
-    DigestSeoDetail, GscConnection, GscDetailSync, GscPageDaily, GscQueryDaily, GscQueryMonthly, GscSiteSync,
+    DigestKpiSnapshot, DigestSeoDetail, GscConnection, GscDetailSync, GscPageDaily, GscQueryDaily, GscQueryMonthly, GscSiteSync,
 )
 from backend.services import gsc_service
 from backend.services.gsc_service import GscAuthError, GscSiteError, TAIL_DAYS
@@ -499,6 +499,11 @@ async def prune(db, *, today: date | None = None) -> None:
     snapshot_sites = set((await db.scalars(select(DigestSeoDetail.site_url).distinct())).all())
     if snapshot_sites - tracked:
         await db.execute(delete(DigestSeoDetail).where(DigestSeoDetail.site_url.in_(sorted(snapshot_sites - tracked))))
+    # Los indicadores clave llevan marca/genéricas del detalle: misma regla.
+    kpi_sites = set((await db.scalars(select(DigestKpiSnapshot.site_url).where(
+        DigestKpiSnapshot.site_url.isnot(None)).distinct())).all())
+    if kpi_sites - tracked:
+        await db.execute(delete(DigestKpiSnapshot).where(DigestKpiSnapshot.site_url.in_(sorted(kpi_sites - tracked))))
     # Lo importado de The Engine (`source='engine'`) no caduca a los 16 meses:
     # se queda mientras la web tenga cliente activo (lo de arriba lo borra si no).
     await db.execute(delete(GscQueryMonthly).where(
