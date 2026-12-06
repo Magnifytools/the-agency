@@ -202,7 +202,7 @@ _FORBIDDEN = re.compile(
     r"|Ga4LeadDaily|ga4_lead_daily|ga4_leads|client_leads|import_engine"
     r"|DigestSeoDetail|digest_seo_detail"
     r"|ClientEngineAlert|client_engine_alerts|engine_integration"
-    r"|client_metrics"
+    r"|client_metrics|digest_kpis|DigestKpiSnapshot"
 )
 
 

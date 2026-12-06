@@ -44,6 +44,8 @@ class DigestContent(BaseModel):
     include_ga4: bool = True
     # Bloque «SEO (Engine)» (sólo resúmenes semanales con foto de Engine), igual.
     include_engine: bool = True
+    # Indicadores clave según el tipo de informe (sólo resúmenes mensuales), igual.
+    include_kpis: bool = True
 
 
 # --- API schemas ---
@@ -98,6 +100,9 @@ class DigestResponse(BaseModel):
     # Sólo en el listado: la entrega externa confirmada (la única que cuenta).
     delivered_at: Optional[datetime] = None
     delivered_by_name: Optional[str] = None
+    # Sólo en GET /{id}: indicadores clave del tipo de informe (`digest_kpis`), fuera
+    # de `raw_context` porque no van a la IA.
+    kpis: Optional[dict] = None
 
     @field_serializer("generated_at", "edited_at", "created_at", "updated_at", "delivered_at")
     def _ser_dt(self, dt: Optional[datetime]) -> Optional[str]:

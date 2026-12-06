@@ -16,6 +16,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { DigestFacts } from "@/components/digests/digest-facts"
 import { DigestEnginePanel } from "@/components/digests/digest-engine-panel"
 import { DigestGa4Panel } from "@/components/digests/digest-ga4-panel"
+import { DigestKpisPanel } from "@/components/digests/digest-kpis-panel"
 import { DigestSeoPanel } from "@/components/digests/digest-seo-panel"
 import { DownloadPdfButton } from "@/components/digests/download-pdf-button"
 import { DigestExternalDelivery } from "@/components/digests/digest-external-delivery"
@@ -75,6 +76,7 @@ export default function DigestEditPage() {
   const [closing, setClosing] = useState("")
   const [includeSeo, setIncludeSeo] = useState(true)
   const [includeGa4, setIncludeGa4] = useState(true)
+  const [includeKpis, setIncludeKpis] = useState(true)
   const [includeEngine, setIncludeEngine] = useState(true)
   const [sections, setSections] = useState<Required<DigestSections>>({ done: [], need: [], next: [], metrics: [] })
   const [tone, setTone] = useState<DigestTone>("cercano")
@@ -132,6 +134,7 @@ export default function DigestEditPage() {
       setClosing(digest.content?.closing || "")
       setIncludeSeo(digest.content?.include_seo ?? true)
       setIncludeGa4(digest.content?.include_ga4 ?? true)
+      setIncludeKpis(digest.content?.include_kpis ?? true)
       setIncludeEngine(digest.content?.include_engine ?? true)
       setSections({
         done: digest.content?.sections?.done || [],
@@ -154,7 +157,7 @@ export default function DigestEditPage() {
     }
   }, [id, previewId])
 
-  const draftContent = (): DigestContent => ({ greeting, date: dateStr, sections, closing, include_seo: includeSeo, include_ga4: includeGa4, include_engine: includeEngine })
+  const draftContent = (): DigestContent => ({ greeting, date: dateStr, sections, closing, include_seo: includeSeo, include_ga4: includeGa4, include_engine: includeEngine, include_kpis: includeKpis })
   const acceptVersion = (saved: Digest, sourceId: number, sourceEpoch: number) => {
     if (!active.current || Number(liveId.current) !== sourceId || viewEpoch.current !== sourceEpoch) return
     queryClient.setQueryData(["digest", String(saved.id)], saved)
@@ -276,7 +279,7 @@ export default function DigestEditPage() {
     renderMutation.mutate({ digestId: digest.id, format: fmt })
   }
   const busy = updateMutation.isPending || toneChangeMutation.isPending || previewSaving
-  const unsaved = !!digest && (tone !== digest.tone || greeting !== (digest.content?.greeting || "") || closing !== (digest.content?.closing || "") || includeSeo !== (digest.content?.include_seo ?? true) || includeGa4 !== (digest.content?.include_ga4 ?? true) || includeEngine !== (digest.content?.include_engine ?? true) ||
+  const unsaved = !!digest && (tone !== digest.tone || greeting !== (digest.content?.greeting || "") || closing !== (digest.content?.closing || "") || includeSeo !== (digest.content?.include_seo ?? true) || includeGa4 !== (digest.content?.include_ga4 ?? true) || includeKpis !== (digest.content?.include_kpis ?? true) || includeEngine !== (digest.content?.include_engine ?? true) ||
     (["done", "need", "next", "metrics"] as const).some(section => JSON.stringify(sections[section]) !== JSON.stringify(digest.content?.sections?.[section] || [])))
   useUnsavedChangesWarning(unsaved && canWrite)
   const catalog = sourceCatalog(digest?.raw_context ?? null)
@@ -497,6 +500,7 @@ export default function DigestEditPage() {
         </CardContent>
       </Card>
 
+      {digest?.kpis && <DigestKpisPanel kpis={digest.kpis} include={includeKpis} canWrite={canWrite} onIncludeChange={setIncludeKpis} />}
       {seo && <DigestSeoPanel seo={seo} include={includeSeo} canWrite={canWrite} onIncludeChange={setIncludeSeo} />}
       {ga4 && ga4.status !== "no_property" && <DigestGa4Panel ga4={ga4} include={includeGa4} canWrite={canWrite} onIncludeChange={setIncludeGa4} />}
       {engine?.status === "ok" && <DigestEnginePanel engine={engine} include={includeEngine} canWrite={canWrite} onIncludeChange={setIncludeEngine} />}

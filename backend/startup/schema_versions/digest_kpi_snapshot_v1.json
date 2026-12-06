@@ -1,0 +1,22 @@
+{
+  "version": "20261206_digest_kpi_snapshot_v1",
+  "statements": [
+    "CREATE TABLE IF NOT EXISTS digest_kpi_snapshots (\n digest_id INTEGER PRIMARY KEY REFERENCES weekly_digests(id) ON DELETE CASCADE,\n site_url VARCHAR(255),\n payload JSONB NOT NULL,\n computed_at TIMESTAMPTZ NOT NULL DEFAULT now()\n)",
+    "CREATE INDEX IF NOT EXISTS ix_digest_kpi_snapshots_site_url ON digest_kpi_snapshots (site_url)"
+  ],
+  "columns": {
+    "digest_kpi_snapshots": {
+      "digest_id": ["int4", false, null],
+      "site_url": ["varchar", true, 255],
+      "payload": ["jsonb", false, null],
+      "computed_at": ["timestamptz", false, null]
+    }
+  },
+  "primary_keys": {
+    "digest_kpi_snapshots": ["digest_id"]
+  },
+  "foreign_keys": [
+    {"table": "digest_kpi_snapshots", "column": "digest_id", "references": "weekly_digests", "on_delete": "c"}
+  ],
+  "unique_indexes": []
+}

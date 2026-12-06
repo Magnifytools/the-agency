@@ -112,4 +112,11 @@ def job_definitions() -> tuple[JobDefinition, ...]:
                       "Concilia los bloques de trabajo con el calendario \"The Agency\" de cada persona que lo activó, en los dos sentidos.",
                       None if settings.GOOGLE_CLIENT_ID and settings.GOOGLE_CLIENT_SECRET
                       else "Google OAuth no está configurado."),
+        # Lock 24. Diario: desde el día MONTHLY_DRAFTS_DAY, el borrador del informe
+        # mensual de cada cliente que aún no lo tiene (services/monthly_drafts.py).
+        JobDefinition(JobSpec("monthly_drafts", 24, 86400, timeout_seconds=1800, daily=True, retry_seconds=3600),
+                      "Preparar los borradores del informe mensual",
+                      "Desde el día indicado de cada mes, prepara el borrador del informe del mes anterior de cada cliente con el informe mensual encendido y avisa al responsable para que lo revise. Nunca lo envía.",
+                      None if settings.MONTHLY_DRAFTS_ENABLED
+                      else "Los borradores automáticos están apagados (MONTHLY_DRAFTS_ENABLED)."),
     )

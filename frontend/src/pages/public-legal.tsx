@@ -14,7 +14,7 @@ import { Link } from "react-router-dom"
  */
 
 const CONTACT = "david@magnify.ing"
-const UPDATED = "5 de diciembre de 2026"
+const UPDATED = "6 de diciembre de 2026"
 
 function LegalLayout({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -137,7 +137,9 @@ export function PrivacyPage() {
         importamos una sola vez de nuestra herramienta anterior; se guardan mientras la web esté asociada a un
         cliente activo. Con cada resumen mensual guardamos además las búsquedas y páginas que más visitas
         trajeron ese mes, las búsquedas cerca de la primera página (hasta cinco de cada) y cuántas visitas
-        llegaron con la marca y sin ella, para que el resumen entregado no cambie. Las consultas son las que
+        llegaron con la marca y sin ella, para que el resumen entregado no cambie; y los indicadores clave del
+        mes según el tipo de cliente (totales de Search Console y Analytics y sus cambios, como clics, visitas,
+        conversiones o leads). Las consultas son las que
         Google ya muestra agregadas y anonimizadas en Search Console: no identifican a ninguna persona. No
         guardamos países ni dispositivos.
       </p>
@@ -309,7 +311,9 @@ export function PrivacyPage() {
           with the same Search Console data, imported once from our previous tool; they are kept while the
           site is linked to an active client. With each monthly report we also store that month's top
           searches and pages, the searches close to the first page (up to five of each) and how many clicks
-          came with and without the brand, so a delivered report does not change. No countries or devices are stored. In addition, a team member
+          came with and without the brand, plus that month's key indicators for the client's type (Search
+          Console and Analytics totals and their changes, such as clicks, sessions, key events or leads), so a
+          delivered report does not change. No countries or devices are stored. In addition, a team member
           with read access to clients can ask about a client's website from their Claude assistant (by
           Anthropic), connected to The Agency with their own user. To answer, The Agency queries Search
           Console at that moment (clicks, impressions, CTR and position by date, query, page, country, device
