@@ -423,9 +423,6 @@ class Client(UTCTimestampMixin, Base):
     # del ORM y las borra de la BD el paso ``the_engine_retirement_v1``
     # (startup/the_engine_retirement_schema.py). ``engine_client_id`` /
     # ``engine_url`` (abajo) son de Engine v1, otra integración: se quedan.
-    # ``vigil_slug`` (y la tabla ``vigil_summary``) siguen en la BD pero fuera del
-    # ORM desde la fase 3b de Vigil; se borran en la 3c (docs/vigil-migration.md).
-    # ``scripts/import_vigil.py`` la lee con SQL.
     # Internal flag
     is_internal = Column(Boolean, nullable=False, default=False)
     # Narrative context / dossier
