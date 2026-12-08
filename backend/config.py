@@ -46,20 +46,63 @@ class Settings(BaseSettings):
     ANTHROPIC_API_KEY: Optional[str] = None
     HOLDED_API_KEY: Optional[str] = None
     DEFAULT_HOURLY_RATE: float = 40.0
-    ENGINE_API_URL: Optional[str] = None
-    ENGINE_SERVICE_KEY: Optional[str] = None
-    ENGINE_SYNC_INTERVAL_HOURS: int = 6
-    ENGINE_SYNC_ENABLED: bool = True
-    ENGINE_FRONTEND_URL: Optional[str] = None
+    # Engine (engine.magnifytools.com) — integración v1 (docs/integracion-engine-v1.md).
+    # The Agency llama a Engine (pull) con la cabecera X-Engine-Integration-Key.
+    # Sin URL o sin clave: el job ``engine_v1`` no arranca y la ficha lo explica.
+    ENGINE_INTEGRATION_URL: Optional[str] = None
+    ENGINE_INTEGRATION_KEY: Optional[str] = None
+    # Semáforo SEO: incidencia cuando los clics de 30 días caen este % o más
+    # frente a los 30 anteriores, si el periodo anterior llegaba a este mínimo.
+    SEO_DROP_ALERT_PCT: float = 20.0
+    # Formulario web → Pipeline (POST /api/leads/inbound con cabecera X-Lead-Token).
+    # Sin token, la entrada no existe (404).
+    LEADS_WEBHOOK_TOKEN: Optional[str] = None
+    SEO_DROP_MIN_CLICKS: int = 100
+    # Webs: disponibilidad (job ``uptime``, lock 15). Apagado por defecto: en
+    # Railway se enciende con UPTIME_ENABLED=true. Umbrales en
+    # backend/services/web/uptime.py (CLAUDE.md, "Webs: disponibilidad").
+    UPTIME_ENABLED: bool = False
+    UPTIME_INTERVAL_SECONDS: int = 300
+    UPTIME_RECHECK_SECONDS: int = 60
+    UPTIME_FAILURES_TO_ALERT: int = 2
+    UPTIME_RECOVERIES_TO_CLOSE: int = 2
+    UPTIME_BLOCKED_ALERT_MINUTES: int = 60
+    # Canario de conectividad: si NINGUNA responde, el problema es nuestro y no
+    # se mira nada en ese ciclo. Separadas por comas.
+    UPTIME_CANARY_URLS: str = "https://www.google.com/generate_204,https://www.cloudflare.com/cdn-cgi/trace"
+    # Webs: vigilancia de cambios (job ``web_sweep``, lock 16). Apagado por
+    # defecto: sin él, ni el barrido diario ni "Comprobar ahora" se ejecutan.
+    # El diario de cada cliente arranca a partir de esta hora (Europe/Madrid),
+    # un cliente por ciclo, en los días de su calendario.
+    WEB_SWEEP_ENABLED: bool = False
+    WEB_SWEEP_LOCAL_TIME: str = "06:30"
+    # Webs: salud diaria (job ``web_health``, lock 18). No tiene interruptor
+    # propio: la caducidad de certificado y dominio corre con UPTIME_ENABLED y
+    # robots.txt + sitemap con WEB_SWEEP_ENABLED (backend/services/web/health.py).
+    # Revisión tras publicar (job ``publish_checks``, lock 19): mira el enlace de
+    # cada tarea completada. Apagada por defecto; en Railway, PUBLISH_CHECK_ENABLED=true.
+    PUBLISH_CHECK_ENABLED: bool = False
+    # Borradores automáticos del informe mensual (services/monthly_drafts.py): llama a
+    # Claude por cliente. Apagado por defecto; en Railway, MONTHLY_DRAFTS_ENABLED=true.
+    MONTHLY_DRAFTS_ENABLED: bool = False
+    # Desde qué día del mes se preparan (GA4 da el mes por cerrado unos días después).
+    MONTHLY_DRAFTS_DAY: int = 3
     VOYAGE_API_KEY: Optional[str] = None
+    # Opcional: clave de Google Cloud para PageSpeed Insights (pestaña Métricas).
+    # Sin ella la API funciona con una cuota compartida pequeña.
+    PAGESPEED_API_KEY: Optional[str] = None
     AGENCY_TIMEZONE: str = "Europe/Madrid"
 
     # Google Calendar OAuth2
     GOOGLE_CLIENT_ID: Optional[str] = None
     GOOGLE_CLIENT_SECRET: Optional[str] = None
     GOOGLE_REDIRECT_URI: str = "https://agency.magnifytools.com/api/calendar/callback"
+    # Search Console usa el mismo cliente OAuth con su propio callback.
+    GSC_REDIRECT_URI: str = "https://agency.magnifytools.com/api/gsc/callback"
 
-    model_config = {"env_file": str(Path(__file__).resolve().parent.parent / ".env")}
+    # ``extra: ignore``: un .env local con variables ya retiradas (p. ej. las
+    # ENGINE_* de The Engine, retirado el 28 nov 2026) no debe impedir arrancar.
+    model_config = {"env_file": str(Path(__file__).resolve().parent.parent / ".env"), "extra": "ignore"}
 
     @model_validator(mode="after")
     def _validate_secret_key(self) -> "Settings":

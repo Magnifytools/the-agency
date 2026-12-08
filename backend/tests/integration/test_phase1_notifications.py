@@ -2,7 +2,7 @@
 
 import asyncio
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,7 +16,7 @@ from backend.db.models import (
     UserRole,
 )
 from backend.services.notification_checks import RETIRED_CHECK_TYPES, NotificationChecks
-from backend.services.temporal import business_today
+from backend.services.temporal import business_today, utc_now_naive
 
 
 def use_session(monkeypatch, db_session):
@@ -29,12 +29,12 @@ def use_session(monkeypatch, db_session):
 
 async def emit(db, user_id, cycle):
     checks = await NotificationChecks.load(db, user_id)
-    if not checks.has("billing_reminder", "project", 123, cycle):
+    if not checks.has("periodic_check", "project", 123, cycle):
         await checks.create(
-            type="billing_reminder",
+            type="periodic_check",
             entity_type="project",
             entity_id=123,
-            title="Revisar facturación",
+            title="Revisar proyecto",
             message="Condición de prueba",
         )
     await db.commit()
@@ -55,18 +55,32 @@ async def test_read_does_not_recreate_check_but_new_cycle_can(db_session, admin_
 async def test_existing_read_legacy_check_is_adopted(db_session, admin_user):
     legacy = Notification(
         user_id=admin_user.id,
-        type="billing_reminder",
+        type="periodic_check",
         title="Existente",
         entity_type="project",
         entity_id=123,
         is_read=True,
-        created_at=datetime.now(),
+        created_at=utc_now_naive(),
     )
     db_session.add(legacy)
     await db_session.commit()
     await emit(db_session, admin_user.id, business_today())
     assert legacy.dedupe_key is not None
     assert legacy.is_read is True
+    assert (await db_session.execute(select(func.count(Notification.id)))).scalar() == 1
+
+
+async def test_legacy_check_created_late_utc_belongs_to_the_madrid_day(db_session, admin_user):
+    """23:30 UTC del 25 de octubre ya es el 26 en Madrid: ese aviso es del ciclo del 26."""
+    legacy = Notification(
+        user_id=admin_user.id, type="periodic_check", title="Existente",
+        entity_type="project", entity_id=123, is_read=True,
+        created_at=datetime(2026, 10, 25, 23, 30),
+    )
+    db_session.add(legacy)
+    await db_session.commit()
+    await emit(db_session, admin_user.id, date(2026, 10, 26))
+    assert legacy.dedupe_key is not None
     assert (await db_session.execute(select(func.count(Notification.id)))).scalar() == 1
 
 
@@ -221,7 +235,6 @@ async def test_startup_does_not_register_retired_billing_producer(monkeypatch):
 
     monkeypatch.setattr(background_tasks.settings, "INCIDENTS_ENABLED", False)
     monkeypatch.setattr(background_tasks.settings, "DELIVERY_WORKER_ENABLED", False)
-    monkeypatch.setattr(background_tasks.settings, "ENGINE_SYNC_ENABLED", False)
     monkeypatch.setattr(background_tasks.settings, "HOLDED_API_KEY", "")
     monkeypatch.setattr(
         background_tasks.settings, "SCHEDULED_COMMUNICATIONS_ENABLED", False
@@ -242,6 +255,7 @@ async def test_recurrences_keep_project_and_pause_after_close(
     from backend.db.models import Client, Project, ProjectPhase, ProjectStatus
     from backend.startup.background_tasks import _generate_recurring_instances
 
+    workday = date(2026, 9, 21)
     client = Client(name="Recurring client")
     db_session.add(client)
     await db_session.flush()
@@ -262,12 +276,17 @@ async def test_recurrences_keep_project_and_pause_after_close(
         created_by=admin_user.id,
         assigned_to=admin_user.id,
         is_recurring=True,
-        recurrence_pattern="monthly",
-        recurrence_day=business_today().day,
+        recurrence_pattern="weekly",
+        recurrence_day=workday.weekday(),
     )
     db_session.add(template)
     await db_session.commit()
     use_session(monkeypatch, db_session)
+    # El job genera para "hoy"; en sábado y domingo no crea nada (la fecha se
+    # trabaja el lunes). Se fija un lunes para que el test no dependa del día.
+    monkeypatch.setattr(
+        "backend.services.recurrence.business_today", lambda **_: workday
+    )
     await _generate_recurring_instances()
     instance = (
         (

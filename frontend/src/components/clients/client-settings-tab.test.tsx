@@ -8,7 +8,7 @@ import { ClientSettingsTab } from "./client-settings-tab"
 const mocks = vi.hoisted(() => ({
   canWrite: true,
   update: vi.fn(),
-  engineProjects: vi.fn(),
+  gscStatus: vi.fn(),
 }))
 
 vi.mock("@/context/auth-context", () => ({
@@ -16,15 +16,19 @@ vi.mock("@/context/auth-context", () => ({
 }))
 vi.mock("@/lib/api", () => ({
   clientsApi: { update: mocks.update },
-  engineApi: { listProjects: mocks.engineProjects },
+  gscApi: { getStatus: mocks.gscStatus, listSites: vi.fn() },
+  ga4Api: { getStatus: vi.fn().mockResolvedValue({ configured: true, properties: [] }), sync: vi.fn() },
 }))
 vi.mock("@/lib/query-keys", () => ({ invalidateClientChange: vi.fn() }))
+// Tiene sus propios tests (client-bing-card.test.tsx).
+vi.mock("@/components/clients/client-bing-card", () => ({ ClientBingCard: () => <div>Bing Webmaster Tools</div> }))
+// Tiene sus propios tests (client-engine-link-card.test.tsx).
+vi.mock("@/components/clients/client-engine-link-card", () => ({ ClientEngineLinkCard: () => <div>Cliente en Engine</div> }))
 
 const client = {
   id: 5,
   ga4_property_id: "123456",
   gsc_url: "https://example.com",
-  engine_project_id: null,
 } as never
 
 function show() {
@@ -37,7 +41,7 @@ describe("ClientSettingsTab permissions", () => {
     vi.clearAllMocks()
     mocks.canWrite = true
     mocks.update.mockResolvedValue({})
-    mocks.engineProjects.mockResolvedValue([])
+    mocks.gscStatus.mockResolvedValue({ configured: true, connections: [], sites: [] })
   })
 
   it("shows current analytics settings without a save action to a client reader", () => {
@@ -64,5 +68,36 @@ describe("ClientSettingsTab permissions", () => {
       ga4_property_id: "654321",
       gsc_url: "https://example.com",
     })
+  })
+
+  it("shows how far the saved Search Console property has been imported", async () => {
+    mocks.gscStatus.mockResolvedValue({
+      configured: true,
+      connections: [{ id: 1, status: "connected", google_email: "seo@magnify.ing", connected_by: "David", connected_at: "2026-10-01T10:00:00Z" }],
+      sites: [{ site_url: "https://example.com/", clients: [{ id: 5, name: "Ejemplo" }], backfilled: true,
+                last_data_date: "2026-10-15", last_synced_at: "2026-10-18T06:00:00Z", error_code: "no_access" }],
+    })
+    show()
+
+    expect(await screen.findByText(/Datos importados hasta el 15 de octubre de 2026/)).toBeInTheDocument()
+    expect(screen.getByText("La cuenta conectada no tiene acceso a esta propiedad.")).toBeInTheDocument()
+  })
+
+  it("edits the GA4 events that count as a lead only when they change", async () => {
+    const user = userEvent.setup()
+    show()
+    const events = screen.getByLabelText("Eventos que cuentan como lead")
+    expect(events).toHaveValue("generate_lead")
+    await user.clear(events)
+    await user.type(events, "generate_lead_*, form_enviado")
+    await user.click(screen.getByRole("button", { name: "Guardar" }))
+    expect(mocks.update).toHaveBeenCalledWith(5, expect.objectContaining({
+      ga4_lead_events: ["generate_lead_*", "form_enviado"],
+    }))
+  })
+
+  it("no longer links the client to Vigil", () => {
+    show()
+    expect(screen.queryByLabelText("Cliente en Vigil")).not.toBeInTheDocument()
   })
 })

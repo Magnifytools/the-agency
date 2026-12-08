@@ -1,40 +1,3 @@
-// --- Engine ---
-export interface EngineSummaryData {
-  project_id: number
-  project_name: string
-  domain: string
-  /** Civil date and 30-day range represented by this immutable snapshot. */
-  as_of?: string
-  period_start?: string
-  previous_period_start?: string
-  ranking_device?: "desktop" | string
-  content_count: number
-  keyword_count?: number
-  indexed_count: number
-  inspected_count?: number
-  observed_keyword_count?: number
-  keywords_top3: number
-  keywords_top10: number
-  keywords_top20: number
-  clicks_30d: number
-  impressions_30d: number
-  clicks_previous_30d: number
-  impressions_previous_30d: number
-  clicks_change_pct: number
-  avg_position: number | null
-  trend: string
-  seo_health: { score: number | null; trend: string } | null
-  recent_changes: { severity?: string; type?: string; title: string; detail?: string; detected_at?: string }[]
-}
-
-export interface EngineAlert {
-  severity: string
-  type: string
-  title: string
-  detail: string | null
-  detected_at: string
-}
-
 // --- Weekly Digests ---
 
 export type DigestStatus = "draft" | "reviewed" | "sent"
@@ -58,7 +21,122 @@ export interface DigestContent {
   date: string
   sections: DigestSections
   closing: string
+  /** Bloque de Search Console en el resumen mensual. Ausente = incluido. */
+  include_seo?: boolean
+  /** Bloque de GA4 (visitas, conversiones, IA) en el resumen mensual. Ausente = incluido. */
+  include_ga4?: boolean
+  /** Bloque «SEO (Engine)» en el resumen semanal. Ausente = incluido. */
+  include_engine?: boolean
+  /** Indicadores clave según el tipo de informe (resumen mensual). Ausente = incluido. */
+  include_kpis?: boolean
 }
+
+/** Indicadores clave del tipo de informe de un resumen mensual (`digest_kpis`). */
+export interface DigestKpis {
+  status: "ok"
+  profile: "local" | "leads" | "ecommerce" | "content"
+  month: { start: string; end: string }
+  previous: { start: string; end: string }
+  year_ago: { start: string; end: string }
+  complete: boolean
+  metrics: {
+    key: string
+    label: string
+    unit: "number" | "percent" | "position"
+    lower_is_better: boolean
+    value: number | null
+    previous: number | null
+    year_ago: number | null
+    change: number | null
+    year_change: number | null
+  }[]
+}
+
+export interface Ga4Totals {
+  start: string
+  end: string
+  days: number
+  sessions: number
+  key_events: number
+  ai_sessions: number
+  ai_key_events: number
+}
+
+export interface Ga4Changes {
+  sessions_pct: number | null
+  key_events_pct: number | null
+  ai_sessions_pct: number | null
+}
+
+/** raw_context.ga4 de un resumen mensual. */
+export interface DigestGa4 {
+  status: "ok" | "no_property" | "not_synced" | "incomplete" | "no_data"
+  property_id?: string
+  error_code?: string | null
+  last_data_date?: string | null
+  month?: Ga4Totals
+  previous?: Ga4Totals | null
+  vs_previous?: Ga4Changes | null
+}
+
+export interface DigestSeoPeriod {
+  start: string
+  end: string
+  days: number
+  clicks: number
+  impressions: number
+  ctr: number | null
+  position: number | null
+}
+
+export interface DigestSeoChanges {
+  clicks_pct: number | null
+  impressions_pct: number | null
+  ctr_delta: number | null
+  position_delta: number | null
+}
+
+/** Una búsqueda o página del top del mes (foto de `digest_seo_details`). */
+export interface DigestSeoDetailRow {
+  key: string
+  /** Sólo páginas: ruta legible. */
+  label?: string
+  clicks: number
+  impressions: number
+  position: number | null
+  clicks_pct: number | null
+  position_delta: number | null
+  is_new: boolean
+}
+
+export interface DigestSeoOpportunity {
+  key: string
+  clicks: number
+  impressions: number
+  position: number
+}
+
+export interface DigestSeoBrandSplit {
+  brand: number
+  non_brand: number
+  unclassified: number
+}
+
+/** Foto del mes que se pinta con código bajo los totales (nunca va a la IA). */
+export interface DigestSeoDetail {
+  status: "ok"
+  site_url: string
+  month: { start: string; end: string }
+  previous: { start: string; end: string } | null
+  queries: DigestSeoDetailRow[]
+  pages: DigestSeoDetailRow[]
+  opportunities: DigestSeoOpportunity[]
+  brand: (DigestSeoBrandSplit & { previous: DigestSeoBrandSplit | null; non_brand_pct: number | null; brand_pct: number | null }) | null
+}
+
+export type DigestSeo =
+  | { status: "ok"; site_url: string; month: DigestSeoPeriod; previous: DigestSeoPeriod | null; year_ago: DigestSeoPeriod | null; vs_previous: DigestSeoChanges | null; vs_year_ago: DigestSeoChanges | null; detail?: DigestSeoDetail }
+  | { status: "no_property" | "not_connected" | "not_synced" | "reconnect_required" | "incomplete" | "no_data"; site_url?: string; last_data_date?: string | null; error_code?: string | null }
 
 export interface Digest {
   id: number
@@ -77,6 +155,11 @@ export interface Digest {
   creator_name: string | null
   created_at: string
   updated_at: string
+  /** Sólo en el listado: entrega externa confirmada (la única que cuenta). */
+  delivered_at?: string | null
+  delivered_by_name?: string | null
+  /** Sólo en GET /digests/{id}: indicadores clave del tipo de informe (no van a la IA). */
+  kpis?: DigestKpis | null
 }
 
 export interface DigestGenerateRequest {
@@ -195,6 +278,27 @@ export interface LeadReminder {
   days_until_followup: number
 }
 
+export interface LeadFunnelStage {
+  status: LeadStatus
+  label: string
+  /** Leads que llegaron a esta etapa o a una posterior. */
+  reached: number
+  /** De ellos, los que pasaron a la siguiente. */
+  moved_on: number
+  conversion_pct: number | null
+  /** Media de días en la etapa de los que salieron de ella. */
+  avg_days: number | null
+}
+
+export interface LeadFunnel {
+  days: number
+  total: number
+  stages: LeadFunnelStage[]
+  won: number
+  lost: number
+  win_rate_pct: number | null
+}
+
 // --- Holded Integration ---
 
 export interface HoldedSyncLog {
@@ -278,60 +382,6 @@ export interface HoldedConfig {
 export interface HoldedTestConnection {
   success: boolean
   message: string
-}
-
-// --- Agency Vault ---
-
-export type AssetCategory = "email" | "domain" | "hosting" | "tool"
-export type HostingType = "shared" | "vps" | "dedicated" | "cloud" | "other"
-
-export interface AgencyAsset {
-  id: number
-  category: AssetCategory
-  name: string
-  value: string | null
-  provider: string | null
-  url: string | null
-  notes: string | null
-  associated_domain: string | null
-  registrar: string | null
-  expiry_date: string | null
-  auto_renew: boolean
-  dns_provider: string | null
-  hosting_type: HostingType | null
-  tool_category: string | null
-  monthly_cost: number | null
-  // Credentials — password never returned in list responses
-  username: string | null
-  has_password: boolean
-  is_active: boolean | null
-  subscription_type: string | null
-  purpose: string | null
-  created_at: string
-  updated_at: string
-}
-
-export interface AgencyAssetCreate {
-  category: AssetCategory
-  name: string
-  value?: string | null
-  provider?: string | null
-  url?: string | null
-  notes?: string | null
-  associated_domain?: string | null
-  registrar?: string | null
-  expiry_date?: string | null
-  auto_renew?: boolean
-  dns_provider?: string | null
-  hosting_type?: HostingType | null
-  tool_category?: string | null
-  monthly_cost?: number | null
-  // Credentials
-  username?: string | null
-  password?: string | null
-  is_active?: boolean | null
-  subscription_type?: string | null
-  purpose?: string | null
 }
 
 // --- Daily Updates ---
