@@ -34,13 +34,15 @@ _PRIORITY_ORDER = {
 
 
 # A task "drags" once it is this overdue, or has stayed open this long after
-# being taken on (backlog ideas waiting to be prioritised don't count).
+# being started (in progress or in review; backlog ideas and pending tasks that
+# nobody has started yet don't count: they only drag by date or postponements).
 STALE_OVERDUE_DAYS = 7
 STALE_OPEN_DAYS = 21
 # ...or once someone has pushed its date later this many times.
 STALE_POSTPONED_TIMES = 3
 # From here the line says how often it was pushed; one move is normal planning.
 SHOW_POSTPONED_FROM = 2
+_NOT_STARTED = (TaskStatus.backlog, TaskStatus.pending)
 STALE_HEADING = "Llevan tiempo arrastrándose (decide: hacer, replanificar, delegar o cerrar)"
 STALE_LIMIT = 5
 
@@ -82,7 +84,7 @@ def _stale_condition(today: date, postponed: dict[int, int]):
         func.date(Task.due_date) <= today - timedelta(days=STALE_OVERDUE_DAYS)
     )
     long_open = (
-        (Task.status != TaskStatus.backlog)
+        Task.status.notin_(_NOT_STARTED)
         & Task.created_at.is_not(None)
         & (func.date(Task.created_at) <= today - timedelta(days=STALE_OPEN_DAYS))
     )
@@ -172,7 +174,7 @@ def _morning_task_line(
     elif task_due_day:
         parts.append(f"(vence {task_due_day:%d/%m})")
     open_days = (today - task.created_at.date()).days if task.created_at else 0
-    if open_days >= STALE_OPEN_DAYS and task.status != TaskStatus.backlog and not (
+    if open_days >= STALE_OPEN_DAYS and task.status not in _NOT_STARTED and not (
         task_due_day and (today - task_due_day).days >= STALE_OVERDUE_DAYS
     ):
         parts.append(f"(abierta hace {_days(open_days)})")

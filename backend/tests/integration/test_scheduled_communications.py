@@ -420,6 +420,8 @@ async def test_morning_plan_surfaces_dragging_tasks_first_with_their_age(fixture
                  due_date=datetime(2026, 9, 12, 12), created_at=recent, is_recurring=False),
             Task(title="Old idea in backlog", assigned_to=ids["member"], status=TaskStatus.backlog,
                  created_at=old, is_recurring=False),
+            Task(title="Old pending never started", assigned_to=ids["member"], status=TaskStatus.pending,
+                 created_at=old, is_recurring=False),
             Task(title="Old but waiting", assigned_to=ids["member"], status=TaskStatus.waiting,
                  due_date=datetime(2026, 8, 24, 12), created_at=old, is_recurring=False),
             Task(title="Rescheduled no due", assigned_to=ids["member"], status=TaskStatus.pending,
@@ -444,6 +446,10 @@ async def test_morning_plan_surfaces_dragging_tasks_first_with_their_age(fixture
     assert carry.index("Rescheduled no due") < carry.index("Overdue two days")
     # Backlog ideas and waiting tasks are not "dragging" actions.
     assert "Old idea in backlog" not in stale_block and "Old but waiting" not in stale_block
+    # A pending task nobody started doesn't drag just for being old.
+    assert "Old pending never started" not in stale_block
+    pending_line = next(line for line in message.splitlines() if "Old pending never started" in line)
+    assert "abierta hace" not in pending_line
     assert team.index("Llevan tiempo arrastrándose") < team.index("Overdue three weeks")
 
 
