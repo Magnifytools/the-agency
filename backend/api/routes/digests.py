@@ -59,7 +59,7 @@ from backend.services.digest_generator import (
     DigestProviderError,
     generate_digest_content,
 )
-from backend.services import digest_seo_detail
+from backend.services import digest_kpis, digest_seo_detail
 from backend.services.digest_pdf import digest_pdf
 from backend.services.digest_periods import (
     canonicalize_digest_content,
@@ -568,6 +568,9 @@ async def get_digest(
     seo = await _seo_for_render(db, digest)
     if response.raw_context is not None and seo is not None:
         response.raw_context["seo"] = seo
+    # Indicadores clave del tipo de informe: fuera de `raw_context` (no van a la IA);
+    # se enseñan en el editor aparte, como `kpis`.
+    response.kpis = await _kpis_for_render(db, digest)
     return response
 
 
@@ -576,6 +579,11 @@ async def _seo_for_render(db: AsyncSession, digest: WeeklyDigest) -> dict | None
     la foto del mes recalculada; si ya salió, con la que se guardó."""
     return await digest_seo_detail.seo_for_render(
         db, digest, may_compute=not await _has_left_the_app(db, digest))
+
+
+async def _kpis_for_render(db: AsyncSession, digest: WeeklyDigest) -> dict | None:
+    """Indicadores clave del tipo de informe, con la misma regla que la foto del mes."""
+    return await digest_kpis.for_digest(db, digest, may_compute=not await _has_left_the_app(db, digest))
 
 
 # ---------------------------------------------------------------------------
@@ -822,7 +830,9 @@ async def render_digest(
         client_template = digest.client.slack_template
 
     seo = await _seo_for_render(db, digest)
+    kpis = await _kpis_for_render(db, digest)
     ga4 = (digest.raw_context or {}).get("ga4")
+    engine = (digest.raw_context or {}).get("engine")
     if format == "slack":
         rendered = render_slack(
             content,
@@ -832,6 +842,8 @@ async def render_digest(
             period_end=digest.period_end,
             seo=seo,
             ga4=ga4,
+            engine=engine,
+            kpis=kpis,
         )
     elif format == "discord":
         rendered = render_discord(
@@ -841,6 +853,8 @@ async def render_digest(
             period_end=digest.period_end,
             seo=seo,
             ga4=ga4,
+            engine=engine,
+            kpis=kpis,
         )
     elif format == "email_plain":
         rendered = render_email_plain(
@@ -850,6 +864,8 @@ async def render_digest(
             period_end=digest.period_end,
             seo=seo,
             ga4=ga4,
+            engine=engine,
+            kpis=kpis,
         )
     else:
         rendered = render_email(
@@ -859,6 +875,8 @@ async def render_digest(
             period_end=digest.period_end,
             seo=seo,
             ga4=ga4,
+            engine=engine,
+            kpis=kpis,
         )
 
     return DigestRenderResponse(format=format, rendered=rendered)
@@ -882,9 +900,9 @@ def pdf_response(data: bytes, filename: str, headers: dict[str, str] | None = No
 
 
 async def build_pdf_or_error(digest: WeeklyDigest, client_name: str, *,
-                             seo: dict | None = None) -> tuple[bytes, str]:
+                             seo: dict | None = None, kpis: dict | None = None) -> tuple[bytes, str]:
     try:
-        return await digest_pdf(digest, client_name, seo=seo)
+        return await digest_pdf(digest, client_name, seo=seo, kpis=kpis)
     except TimeoutError:
         logger.warning("PDF del resumen %s: tiempo agotado", digest.id)
         raise HTTPException(status_code=504, detail="El PDF ha tardado demasiado. Inténtalo de nuevo.")
@@ -902,7 +920,8 @@ async def digest_pdf_download(
     digest = await authorize_digest(db, digest_id, current_user, write=False)
     pdf_export_limiter.check(current_user.id, max_requests=10, window_seconds=60)
     client_name = digest.client.name if digest.client else ""
-    data, filename = await build_pdf_or_error(digest, client_name, seo=await _seo_for_render(db, digest))
+    data, filename = await build_pdf_or_error(digest, client_name, seo=await _seo_for_render(db, digest),
+                                              kpis=await _kpis_for_render(db, digest))
     return pdf_response(data, filename)
 
 

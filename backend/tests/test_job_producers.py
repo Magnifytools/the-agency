@@ -34,70 +34,6 @@ async def test_scheduled_cycle_requests_aggregate_failure_reporting(monkeypatch)
 
 
 @pytest.mark.asyncio
-async def test_engine_cycle_turns_component_failures_into_partial_health(monkeypatch):
-    from backend.services import engine_sync_service
-    from backend.startup import background_tasks
-
-    monkeypatch.setattr(
-        engine_sync_service,
-        "sync_engine_metrics",
-        AsyncMock(return_value={"synced": 1, "failed": 2}),
-    )
-    with pytest.raises(JobFailure, match="partial_failure"):
-        await background_tasks._engine_sync_once()
-
-
-@pytest.mark.asyncio
-async def test_engine_summary_and_alert_failures_are_counted(monkeypatch):
-    from backend.services import engine_sync_service as service
-
-    class Result:
-        def all(self):
-            return [(7, 99)]
-
-    class Session:
-        async def execute(self, _statement):
-            return Result()
-
-        async def commit(self):
-            return None
-
-    @asynccontextmanager
-    async def session_factory():
-        yield Session()
-
-    class Response:
-        def __init__(self, status, payload=None):
-            self.status_code = status
-            self._payload = payload or {}
-
-        def json(self):
-            return self._payload
-
-    class Http:
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *_args):
-            return None
-
-        async def get(self, url, **_kwargs):
-            if url.endswith("/summary"):
-                return Response(200, {"project_id": 99, "content_count": 4, "keyword_count": 2, "avg_position": 3.0, "clicks_30d": 5, "impressions_30d": 6, "as_of": "2026-09-20", "period_start": "2026-08-22", "previous_period_start": "2026-07-23", "ranking_device": "desktop"})
-            if url.endswith("/alerts"):
-                return Response(503)
-            raise AssertionError(f"unexpected Engine endpoint: {url}")
-
-    monkeypatch.setattr(service, "async_session", session_factory)
-    monkeypatch.setattr(service.httpx, "AsyncClient", lambda **_kwargs: Http())
-    monkeypatch.setattr(service.settings, "ENGINE_API_URL", "https://engine.invalid")
-    monkeypatch.setattr(service.settings, "ENGINE_SERVICE_KEY", "synthetic")
-
-    result = await service.sync_engine_metrics()
-    assert result == {"synced": 0, "failed": 1}
-
-
-@pytest.mark.asyncio
 async def test_delivery_health_is_rate_limited_without_changing_queue_work(monkeypatch):
     from backend.services import deliveries, job_runtime_status
 
@@ -238,7 +174,6 @@ def test_startup_loops_match_enabled_catalog(monkeypatch):
 
     names = {
         "incidents": "operational-incidents",
-        "engine": "engine-sync",
         "holded": "holded-sync",
         "advanced_reset": "advanced-reset",
         "recurrence": "recurring-reconcile",
@@ -255,6 +190,7 @@ def test_startup_loops_match_enabled_catalog(monkeypatch):
         "due_tomorrow": "due-tomorrow",
         "extension_release": "extension-release",
         "calendar_blocks": "calendar-blocks",
+        "engine_v1": "engine-v1-sync",
     }
     definitions = {definition.spec.key: definition for definition in job_definitions()}
     expected = {
@@ -264,6 +200,65 @@ def test_startup_loops_match_enabled_catalog(monkeypatch):
     if settings.DELIVERY_WORKER_ENABLED:
         expected.add("manual-deliveries")
     assert set(captured) == expected
+
+
+def test_job_engine_retirado_y_su_lock_no_se_reutiliza():
+    """The Engine se retiró (28 nov 2026): el job ``engine`` ya no existe y su
+    lock 3 queda vacío (durante un despliegue, una réplica anterior aún lo toma)."""
+    from backend.services.job_catalog import job_definitions
+    from backend.startup import background_tasks
+
+    definitions = job_definitions()
+    assert "engine" not in {d.spec.key for d in definitions}
+    assert 3 not in {d.spec.lock_id for d in definitions}
+    assert not hasattr(background_tasks, "_engine_sync_once")
+
+
+def test_job_engine_v1_usa_un_lock_nuevo_cada_6_horas(monkeypatch):
+    """Engine v1 (integración nueva): lock 23, nunca el 3 del job retirado; sin
+    URL o clave queda en pausa con el motivo (no arranca ni falla)."""
+    from backend.config import settings
+    from backend.services.job_catalog import job_definitions
+
+    monkeypatch.setattr(settings, "ENGINE_INTEGRATION_URL", None)
+    monkeypatch.setattr(settings, "ENGINE_INTEGRATION_KEY", None)
+    paused = {d.spec.key: d for d in job_definitions()}["engine_v1"]
+    assert (paused.spec.lock_id, paused.spec.interval_seconds) == (23, 6 * 3600)
+    assert not paused.enabled and "ENGINE_INTEGRATION_URL" in paused.paused_reason
+    locks = [d.spec.lock_id for d in job_definitions()]
+    assert len(locks) == len(set(locks))
+
+    monkeypatch.setattr(settings, "ENGINE_INTEGRATION_URL", "https://engine.test")
+    monkeypatch.setattr(settings, "ENGINE_INTEGRATION_KEY", "k")
+    assert {d.spec.key: d for d in job_definitions()}["engine_v1"].enabled
+
+
+@pytest.mark.parametrize(("synced", "failed", "code"), [
+    (2, 0, None), (0, 0, None), (1, 1, "partial_failure"), (0, 2, "provider_unavailable"),
+])
+async def test_engine_v1_cycle_reports_failures(monkeypatch, synced, failed, code):
+    from backend.services import engine_sync
+    from backend.services.job_runtime import JobFailure
+    from backend.startup import background_tasks
+
+    monkeypatch.setattr(engine_sync, "sync_all",
+                        AsyncMock(return_value=engine_sync.SyncResult("ok", synced, failed)))
+    if code is None:
+        await background_tasks._engine_v1_once()
+    else:
+        with pytest.raises(JobFailure) as exc:
+            await background_tasks._engine_v1_once()
+        assert exc.value.code == code
+
+
+async def test_engine_v1_sin_configurar_se_salta_con_aviso_sin_fallar(caplog):
+    from backend.services import engine_sync
+    from backend.startup import background_tasks
+
+    with caplog.at_level("WARNING"):
+        assert (await engine_sync.sync_all(lambda: None)).status == "skipped"
+        await background_tasks._engine_v1_once()
+    assert "Engine v1 sync skipped" in caplog.text
 
 
 def test_job_vigil_retirado_y_su_lock_no_se_reutiliza():

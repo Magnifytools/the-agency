@@ -29,7 +29,7 @@ from backend.db.models import (
 )
 from backend.schemas.digest import DigestContent
 from backend.services.digest_periods import format_digest_period
-from backend.services import digest_seo_detail
+from backend.services import digest_kpis, digest_seo_detail
 from backend.services.digest_renderer import render_email
 from backend.services.gsc_service import normalize_site_url
 from backend.services.incident_report_conditions import delivery_is_confirmed
@@ -139,7 +139,9 @@ async def delivered_digests(db: AsyncSession, client_id: int) -> list[dict]:
         "html": render_email(content, tone=digest.tone, period_start=digest.period_start,
                              period_end=digest.period_end,
                              seo=await digest_seo_detail.seo_for_render(db, digest, may_compute=False),
-                             ga4=(digest.raw_context or {}).get("ga4")),
+                             ga4=(digest.raw_context or {}).get("ga4"),
+                             engine=(digest.raw_context or {}).get("engine"),
+                             kpis=await digest_kpis.for_digest(db, digest, may_compute=False)),
     } for digest, content, delivered_at in await _delivered_versions(db, client_id)]
 
 

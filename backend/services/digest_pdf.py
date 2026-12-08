@@ -25,11 +25,13 @@ from fpdf import FPDF
 
 from backend.db.models import DigestTone, WeeklyDigest
 from backend.schemas.digest import DigestContent, DigestItem
-from backend.services import digest_ga4, digest_seo
+from backend.services import digest_engine, digest_ga4, digest_kpis, digest_seo
 from backend.services.digest_renderer import (
     _SECTION_COLORS,
     _date_text,
+    _engine_block,
     _ga4_block,
+    _kpis_block,
     _section_titles,
     _seo_block,
 )
@@ -438,6 +440,36 @@ def _ga4(pdf: FPDF, ga4: dict) -> None:
                    source="Fuente: Google Analytics 4.")
 
 
+def _kpis(pdf: FPDF, kpis: dict) -> None:
+    _metrics_block(pdf, title=digest_kpis.title(kpis), headline=digest_kpis.headline(kpis),
+                   month_label=digest_seo._month_of(kpis["month"]).capitalize(),
+                   previous_label=digest_seo._month_of(kpis["previous"]).capitalize(),
+                   rows=digest_kpis.rows(kpis), extra=digest_kpis.year_ago_line(kpis),
+                   source=digest_kpis.SOURCE)
+
+
+def _engine(pdf: FPDF, engine: dict) -> None:
+    """Bloque «SEO (Engine)»: unas líneas con cifras agregadas y la fuente."""
+    lines = digest_engine.lines(engine)
+    pdf.ln(6)
+    _ensure_space(pdf, 16 + 7.5 * len(lines))
+    pdf.set_font(_FONT, "B", 12)
+    pdf.set_text_color(*_DARK)
+    pdf.multi_cell(0, 6.4, clean_text(digest_engine.TITLE), align="L", new_x="LMARGIN", new_y="NEXT")
+    pdf.ln(1)
+    for line in lines:
+        y = pdf.get_y()
+        pdf.set_draw_color(*_BORDER)
+        pdf.set_line_width(0.25)
+        pdf.line(_MARGIN_X, y, pdf.w - _MARGIN_X, y)
+        pdf.set_xy(_MARGIN_X, y + 1)
+        pdf.set_font(_FONT, "", 10)
+        pdf.set_text_color(*_DARK)
+        pdf.multi_cell(0, 5.5, clean_text(line), align="L", new_x="LMARGIN", new_y="NEXT")
+        pdf.ln(1)
+    _source_line(pdf, clean_text(digest_engine.source(engine)))
+
+
 def _closing(pdf: FPDF, closing: str) -> None:
     runs = closing_runs(closing)
     if not runs:
@@ -468,6 +500,8 @@ def render_pdf(
     period_end: date | None = None,
     seo: dict | None = None,
     ga4: dict | None = None,
+    engine: dict | None = None,
+    kpis: dict | None = None,
 ) -> bytes:
     """Los bytes del PDF A4. Mismo contenido y mismas reglas que ``render_email``."""
     titles = _section_titles(tone)
@@ -485,12 +519,18 @@ def render_pdf(
     _section(pdf, titles["done"], content.sections.done, _SECTION_COLORS["done"])
     _section(pdf, titles["need"], content.sections.need, _SECTION_COLORS["need"])
     _section(pdf, titles["next"], content.sections.next, _SECTION_COLORS["next"])
+    kpis_block = _kpis_block(content, kpis)
+    if kpis_block:
+        _kpis(pdf, kpis_block)
     seo_block = _seo_block(content, seo)
     if seo_block:
         _seo(pdf, seo_block)
     ga4_block = _ga4_block(content, ga4)
     if ga4_block:
         _ga4(pdf, ga4_block)
+    engine_block = _engine_block(content, engine)
+    if engine_block:
+        _engine(pdf, engine_block)
     _closing(pdf, content.closing)
     return bytes(pdf.output())
 
@@ -520,7 +560,8 @@ def pdf_filename(client_name: str | None, period_start: date | None, period_end:
 PDF_TIMEOUT_SECONDS = 20
 
 
-async def digest_pdf(digest: WeeklyDigest, client_name: str, *, seo: dict | None = None) -> tuple[bytes, str]:
+async def digest_pdf(digest: WeeklyDigest, client_name: str, *, seo: dict | None = None,
+                     kpis: dict | None = None) -> tuple[bytes, str]:
     """(bytes, nombre de fichero) del resumen guardado. ValueError si no tiene contenido válido.
 
     `seo`: el bloque ya completado con la foto del mes (`digest_seo_detail.seo_for_render`);
@@ -534,6 +575,7 @@ async def digest_pdf(digest: WeeklyDigest, client_name: str, *, seo: dict | None
             render_pdf, content, client_name=client_name, tone=digest.tone,
             period_start=digest.period_start, period_end=digest.period_end,
             seo=seo if seo is not None else raw.get("seo"), ga4=raw.get("ga4"),
+            engine=raw.get("engine"), kpis=kpis,
         ),
         timeout=PDF_TIMEOUT_SECONDS,
     )

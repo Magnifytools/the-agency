@@ -301,11 +301,12 @@ async def test_reconciliation_reads_stay_bounded_for_many_conditions(db_session,
     finally:
         event.remove(engine.sync_engine, "before_cursor_execute", capture)
     assert result == {"created": 0, "changed": 0}
-    # A fixed budget covers task/project/report/client/web/timer/lead collectors,
-    # regardless of count (15: the web collector reads outages, critical web
-    # changes, host expiry dates and robots/sitemap state; the timer one, the
-    # running timers; the lead one, due follow-ups).
-    assert len(statements) <= 15
+    # A fixed budget covers task/project/report/client/web/timer/lead/engine
+    # collectors, regardless of count (16: the web collector reads outages,
+    # critical web changes, host expiry dates and robots/sitemap state; the timer
+    # one, the running timers; the lead one, due follow-ups; the Engine one, the
+    # open alerts of the stored snapshots, in a single query).
+    assert len(statements) <= 16
     assert len(await notifications(db_session, admin_user.id)) == 35
 
 

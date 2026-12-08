@@ -9,8 +9,12 @@ from backend.db.models import Base
 from backend.startup import deployment_schema, schema_baseline
 from backend.startup.leads_engine_schema import MIGRATION, apply, verify
 from backend.startup.schema_runner import run_schema_migrations
+from backend.startup.the_engine_retirement_schema import RETIRED_COLUMNS as THE_ENGINE_COLUMNS
 
 pytestmark = pytest.mark.integration
+
+# Las columnas de The Engine las retira the_engine_retirement_v1.
+THE_ENGINE = "".join(f" - '{c}'" for t, c in sorted(THE_ENGINE_COLUMNS) if t == "clients")
 
 
 async def reset(engine):
@@ -51,12 +55,12 @@ def test_esta_en_el_plan():
 async def test_upgrade_twice_keeps_data_and_ready(engine):
     async with engine.connect() as conn:
         # vigil_slug lo retira un paso posterior (vigil_retirement_v1).
-        before = await conn.scalar(text("SELECT to_jsonb(c) - 'vigil_slug' FROM clients c WHERE id=1"))
+        before = await conn.scalar(text("SELECT to_jsonb(c) - 'vigil_slug'" + THE_ENGINE + " FROM clients c WHERE id=1"))
     await deployment_schema.migrate_schema(engine)
     await deployment_schema.migrate_schema(engine)
     await deployment_schema.check_deployment_ready(engine)
     async with engine.connect() as conn:
-        assert await conn.scalar(text("SELECT to_jsonb(c) - 'ga4_lead_events' FROM clients c WHERE id=1")) == before
+        assert await conn.scalar(text("SELECT to_jsonb(c) - 'ga4_lead_events' - 'engine_client_id' - 'engine_url' - 'report_profile' FROM clients c WHERE id=1")) == before
         assert await conn.scalar(text(
             "SELECT ga4_lead_events = '[\"generate_lead\"]'::jsonb FROM clients WHERE id=1")) is True
         # Lo que ya había en el historial es de Google.

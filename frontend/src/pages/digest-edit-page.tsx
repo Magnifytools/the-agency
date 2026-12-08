@@ -4,7 +4,7 @@ import { Link, useParams, useNavigate, useLocation } from "react-router-dom"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { ArrowLeft, Save, Eye, Copy, Loader2, Plus, Trash2 } from "lucide-react"
 import { digestsApi } from "@/lib/api"
-import type { Digest, DigestContent, DigestGa4, DigestSeo, DigestTone, DigestSections } from "@/lib/types"
+import type { Digest, DigestContent, DigestEngine, DigestGa4, DigestSeo, DigestTone, DigestSections } from "@/lib/types"
 
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -14,7 +14,9 @@ import { Select } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { DigestFacts } from "@/components/digests/digest-facts"
+import { DigestEnginePanel } from "@/components/digests/digest-engine-panel"
 import { DigestGa4Panel } from "@/components/digests/digest-ga4-panel"
+import { DigestKpisPanel } from "@/components/digests/digest-kpis-panel"
 import { DigestSeoPanel } from "@/components/digests/digest-seo-panel"
 import { DownloadPdfButton } from "@/components/digests/download-pdf-button"
 import { DigestExternalDelivery } from "@/components/digests/digest-external-delivery"
@@ -74,6 +76,8 @@ export default function DigestEditPage() {
   const [closing, setClosing] = useState("")
   const [includeSeo, setIncludeSeo] = useState(true)
   const [includeGa4, setIncludeGa4] = useState(true)
+  const [includeKpis, setIncludeKpis] = useState(true)
+  const [includeEngine, setIncludeEngine] = useState(true)
   const [sections, setSections] = useState<Required<DigestSections>>({ done: [], need: [], next: [], metrics: [] })
   const [tone, setTone] = useState<DigestTone>("cercano")
   const [pendingTone, setPendingTone] = useState<DigestTone | null>(null)
@@ -130,6 +134,8 @@ export default function DigestEditPage() {
       setClosing(digest.content?.closing || "")
       setIncludeSeo(digest.content?.include_seo ?? true)
       setIncludeGa4(digest.content?.include_ga4 ?? true)
+      setIncludeKpis(digest.content?.include_kpis ?? true)
+      setIncludeEngine(digest.content?.include_engine ?? true)
       setSections({
         done: digest.content?.sections?.done || [],
         need: digest.content?.sections?.need || [],
@@ -151,7 +157,7 @@ export default function DigestEditPage() {
     }
   }, [id, previewId])
 
-  const draftContent = (): DigestContent => ({ greeting, date: dateStr, sections, closing, include_seo: includeSeo, include_ga4: includeGa4 })
+  const draftContent = (): DigestContent => ({ greeting, date: dateStr, sections, closing, include_seo: includeSeo, include_ga4: includeGa4, include_engine: includeEngine, include_kpis: includeKpis })
   const acceptVersion = (saved: Digest, sourceId: number, sourceEpoch: number) => {
     if (!active.current || Number(liveId.current) !== sourceId || viewEpoch.current !== sourceEpoch) return
     queryClient.setQueryData(["digest", String(saved.id)], saved)
@@ -273,12 +279,13 @@ export default function DigestEditPage() {
     renderMutation.mutate({ digestId: digest.id, format: fmt })
   }
   const busy = updateMutation.isPending || toneChangeMutation.isPending || previewSaving
-  const unsaved = !!digest && (tone !== digest.tone || greeting !== (digest.content?.greeting || "") || closing !== (digest.content?.closing || "") || includeSeo !== (digest.content?.include_seo ?? true) || includeGa4 !== (digest.content?.include_ga4 ?? true) ||
+  const unsaved = !!digest && (tone !== digest.tone || greeting !== (digest.content?.greeting || "") || closing !== (digest.content?.closing || "") || includeSeo !== (digest.content?.include_seo ?? true) || includeGa4 !== (digest.content?.include_ga4 ?? true) || includeKpis !== (digest.content?.include_kpis ?? true) || includeEngine !== (digest.content?.include_engine ?? true) ||
     (["done", "need", "next", "metrics"] as const).some(section => JSON.stringify(sections[section]) !== JSON.stringify(digest.content?.sections?.[section] || [])))
   useUnsavedChangesWarning(unsaved && canWrite)
   const catalog = sourceCatalog(digest?.raw_context ?? null)
   const seo = (digest?.raw_context?.seo ?? null) as DigestSeo | null
   const ga4 = (digest?.raw_context?.ga4 ?? null) as DigestGa4 | null
+  const engine = (digest?.raw_context?.engine ?? null) as DigestEngine | null
 
   const handleCopy = async () => {
     try {
@@ -493,8 +500,10 @@ export default function DigestEditPage() {
         </CardContent>
       </Card>
 
+      {digest?.kpis && <DigestKpisPanel kpis={digest.kpis} include={includeKpis} canWrite={canWrite} onIncludeChange={setIncludeKpis} />}
       {seo && <DigestSeoPanel seo={seo} include={includeSeo} canWrite={canWrite} onIncludeChange={setIncludeSeo} />}
       {ga4 && ga4.status !== "no_property" && <DigestGa4Panel ga4={ga4} include={includeGa4} canWrite={canWrite} onIncludeChange={setIncludeGa4} />}
+      {engine?.status === "ok" && <DigestEnginePanel engine={engine} include={includeEngine} canWrite={canWrite} onIncludeChange={setIncludeEngine} />}
 
       </fieldset>
       {previewUnavailable && <p role="alert" className="text-sm text-muted-foreground">Esta versión no tiene contenido para previsualizar.</p>}

@@ -1,12 +1,16 @@
 from __future__ import annotations
-from typing import Optional
+from typing import Literal, Optional
 
 from datetime import datetime
+from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from backend.db.models import ContractType, ClientStatus
 from backend.services.ga4_leads import clean_lead_events
 from backend.services.seo_control import clean_brand_terms, clean_page_groups
 from backend.services.seo_traffic import SeoTrend
+
+# Tipo de informe del cliente (pestaña Métricas e informe mensual).
+ReportProfile = Literal["local", "leads", "ecommerce", "content"]
 
 
 class ClientCreate(BaseModel):
@@ -43,7 +47,6 @@ class ClientUpdate(BaseModel):
     vat_number: Optional[str] = None
     ga4_property_id: Optional[str] = None
     gsc_url: Optional[str] = None
-    engine_project_id: Optional[int] = None
     intermediary_name: Optional[str] = None
     is_intermediary_deal: Optional[bool] = None
     # Revenue intelligence
@@ -79,6 +82,10 @@ class ClientUpdate(BaseModel):
         # null = vuelve al valor por defecto (la columna no admite NULL).
         return clean_lead_events(value)
 
+    # Tipo de informe: decide las métricas clave de la pestaña Métricas.
+    # null = sin definir.
+    report_profile: Optional[ReportProfile] = None
+
 
 class ClientResponse(BaseModel):
     id: int
@@ -96,15 +103,7 @@ class ClientResponse(BaseModel):
     brand_terms: list[str] = Field(default_factory=list)
     seo_page_groups: list[dict] = Field(default_factory=list)
     ga4_lead_events: list[str] = Field(default_factory=lambda: ["generate_lead"])
-    engine_project_id: Optional[int] = None
-    engine_content_count: Optional[int] = None
-    engine_keyword_count: Optional[int] = None
-    engine_avg_position: Optional[float] = None
-    engine_clicks_30d: Optional[int] = None
-    engine_impressions_30d: Optional[int] = None
-    engine_metrics_synced_at: Optional[datetime] = None
-    engine_summary_data: Optional[dict] = None
-    engine_alerts_data: Optional[dict] = None
+    report_profile: Optional[ReportProfile] = None
     # Revenue intelligence
     is_internal: bool = False
     intermediary_name: Optional[str] = None
@@ -113,6 +112,10 @@ class ClientResponse(BaseModel):
     context: Optional[str] = None
     slack_template: Optional[dict] = None
     onboarding_intelligence: Optional[dict] = None
+    # Engine v1: cliente de Engine enlazado y su enlace (se enlaza desde Ajustes,
+    # `PUT /api/clients/{id}/engine/link`; no se escribe con `PUT /api/clients/{id}`).
+    engine_client_id: Optional[UUID] = None
+    engine_url: Optional[str] = None
     created_at: datetime
     updated_at: datetime
 

@@ -1,7 +1,7 @@
 """Caída del tráfico SEO de un cliente, desde nuestro Search Console (`gsc_daily`).
 
 Misma ventana y mismas cifras que el semáforo de la lista y el estado del
-cliente (`services/seo_traffic.py`). No lee The Engine (congelado).
+cliente (`services/seo_traffic.py`). No lee The Engine (retirado).
 """
 from __future__ import annotations
 

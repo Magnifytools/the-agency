@@ -187,6 +187,16 @@ export const clientKeys = {
 
 // Control SEO: todo lo de un cliente cuelga de ["client-seo", id] (los términos
 // de marca cambian el reparto, así que guardar la ficha lo invalida entero).
+export const engineKeys = {
+  view: (clientId: number) => ["client-engine", clientId] as const,
+  clients: () => ["engine-clients"] as const,
+}
+
+export const clientBingKeys = {
+  connection: (clientId: number) => ["client-bing", clientId, "connection"] as const,
+  queries: (clientId: number, url: string) => ["client-bing", clientId, "queries", url] as const,
+}
+
 export const clientSeoKeys = {
   all: (clientId: number) => ["client-seo", clientId] as const,
   summary: (clientId: number, days: number) => ["client-seo", clientId, "summary", days] as const,
@@ -198,6 +208,10 @@ export const clientSeoKeys = {
   annotations: (clientId: number, from: string, to: string) => ["client-seo", clientId, "annotations", from, to] as const,
   impact: (clientId: number, params: object) => ["client-seo", clientId, "impact", params] as const,
   decay: (clientId: number) => ["client-seo", clientId, "decay"] as const,
+  // Métricas: bajo "client-seo" para que cambiar el tipo de informe o la marca las invalide.
+  metrics: (clientId: number, params: object) => ["client-seo", clientId, "metrics", params] as const,
+  metricsLive: (clientId: number, params: object) => ["client-seo", clientId, "metrics-live", params] as const,
+  pagespeed: (clientId: number, strategy: string) => ["client-seo", clientId, "pagespeed", strategy] as const,
 }
 
 export async function invalidateClientChange(queryClient: QueryClient, clientIds: number[] = []) {

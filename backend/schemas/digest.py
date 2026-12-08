@@ -42,6 +42,10 @@ class DigestContent(BaseModel):
     include_seo: bool = True
     # Bloque de GA4 (visitas, conversiones e IA), con la misma regla.
     include_ga4: bool = True
+    # Bloque «SEO (Engine)» (sólo resúmenes semanales con foto de Engine), igual.
+    include_engine: bool = True
+    # Indicadores clave según el tipo de informe (sólo resúmenes mensuales), igual.
+    include_kpis: bool = True
 
 
 # --- API schemas ---
@@ -96,6 +100,9 @@ class DigestResponse(BaseModel):
     # Sólo en el listado: la entrega externa confirmada (la única que cuenta).
     delivered_at: Optional[datetime] = None
     delivered_by_name: Optional[str] = None
+    # Sólo en GET /{id}: indicadores clave del tipo de informe (`digest_kpis`), fuera
+    # de `raw_context` porque no van a la IA.
+    kpis: Optional[dict] = None
 
     @field_serializer("generated_at", "edited_at", "created_at", "updated_at", "delivered_at")
     def _ser_dt(self, dt: Optional[datetime]) -> Optional[str]:
@@ -177,6 +184,25 @@ class LocalReportSummary(BaseModel):
         return _serialize_utc(dt)
 
 
+class PeriodSkipSummary(BaseModel):
+    """Periodo saltado a propósito (vacaciones, ya no se hace...): quién, cuándo y por qué."""
+    id: int
+    reason: str
+    skipped_by_name: Optional[str] = None
+    skipped_at: Optional[datetime] = None
+
+    @field_serializer("skipped_at")
+    def _ser_skipped_at(self, dt: Optional[datetime]) -> Optional[str]:
+        return _serialize_utc(dt)
+
+
+class PeriodSkipCreate(BaseModel):
+    client_id: int
+    period_start: date
+    period_end: date
+    reason: str = Field(min_length=1, max_length=300)
+
+
 class GenerationPreviewItem(BaseModel):
     client_id: int
     client_name: str
@@ -196,6 +222,8 @@ class GenerationPreviewItem(BaseModel):
     external_delivery: ExternalDeliverySummary
     # Sólo en la fila mensual de un cliente con informe SEO local configurado.
     local_report: Optional[LocalReportSummary] = None
+    # Sólo si el periodo está saltado (``state == "skipped"``).
+    skip: Optional[PeriodSkipSummary] = None
 
 
 class GenerationPreviewResponse(BaseModel):

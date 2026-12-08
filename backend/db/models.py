@@ -372,6 +372,17 @@ class Client(UTCTimestampMixin, Base):
     __tablename__ = "clients"
     __table_args__ = (
         CheckConstraint("monthly_budget >= 0", name="ck_client_monthly_budget_positive"),
+        # Engine v1 (migración ``engine_integration_v1``): un cliente de Engine por
+        # cliente de The Agency, y el enlace sólo existe con su id.
+        UniqueConstraint("engine_client_id", name="uq_clients_engine_client_id"),
+        CheckConstraint(
+            "engine_url IS NULL OR (engine_client_id IS NOT NULL AND engine_url ~ '^https?://')",
+            name="ck_clients_engine_url",
+        ),
+        CheckConstraint(
+            "report_profile IS NULL OR report_profile IN ('local','leads','ecommerce','content')",
+            name="ck_clients_report_profile",
+        ),
     )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
@@ -407,7 +418,11 @@ class Client(UTCTimestampMixin, Base):
     billing_day = Column(Integer, nullable=True)  # 1-28
     next_invoice_date = Column(Date, nullable=True)
     last_invoiced_date = Column(Date, nullable=True)
-    engine_project_id = Column(Integer, nullable=True)
+    # The Engine (retirado el 28 nov 2026): ``engine_project_id`` y las métricas
+    # ``engine_*`` copiadas de él (también ``projects.engine_project_id``) salieron
+    # del ORM y las borra de la BD el paso ``the_engine_retirement_v1``
+    # (startup/the_engine_retirement_schema.py). ``engine_client_id`` /
+    # ``engine_url`` (abajo) son de Engine v1, otra integración: se quedan.
     # Internal flag
     is_internal = Column(Boolean, nullable=False, default=False)
     # Narrative context / dossier
@@ -415,16 +430,15 @@ class Client(UTCTimestampMixin, Base):
     # Intermediary agency
     intermediary_name = Column(String(200), nullable=True)
     is_intermediary_deal = Column(Boolean, nullable=False, default=False)
-    # Revenue intelligence
-    # Engine cached metrics (synced periodically)
-    engine_content_count = Column(Integer, nullable=True)
-    engine_keyword_count = Column(Integer, nullable=True)
-    engine_avg_position = Column(Float, nullable=True)
-    engine_clicks_30d = Column(Integer, nullable=True)
-    engine_impressions_30d = Column(Integer, nullable=True)
-    engine_metrics_synced_at = Column(DateTime(timezone=True), nullable=True)
-    engine_summary_data = Column(JSONB, nullable=True)
-    engine_alerts_data = Column(JSONB, nullable=True)
+    # Engine (engine.magnifytools.com), integración v1: el cliente de Engine
+    # enlazado y su enlace. Sólo los escribe ``services/engine_sync`` con
+    # ``update()`` (fuera del Deshacer: deshacer no puede desenlazar en Engine).
+    engine_client_id = Column(UUID(as_uuid=True), nullable=True)
+    engine_url = Column(String(500), nullable=True)
+    # Tipo de informe (migración ``client_report_profile_v1``): local | leads |
+    # ecommerce | content. Decide las métricas clave de la pestaña Métricas
+    # (``services/client_metrics.py``). ``None`` = sin definir.
+    report_profile = Column(String(20), nullable=True)
     # AI-generated onboarding intelligence
     onboarding_intelligence = Column(JSONB, nullable=True)
     # Per-client Slack digest template (null = default format)
@@ -483,7 +497,6 @@ class Project(UTCTimestampMixin, Base):
     ga4_property_id = Column(String(50), nullable=True)
     is_recurring = Column(Boolean, nullable=False, default=False)
     requires_task_review = Column(Boolean, nullable=False, default=False, server_default="false")
-    engine_project_id = Column(Integer, nullable=True)
     # Pricing & scope
     pricing_model = Column(String(20), nullable=True)  # monthly, per_piece, hourly, project
     monthly_fee = Column(Numeric(12, 2), nullable=True)  # retainer mensual que factura este proyecto (BASE sin IVA)
@@ -1283,6 +1296,30 @@ class DigestExternalDeliveryEvent(Base):
     created_at = Column(DateTime, default=func.timezone("UTC", func.clock_timestamp()), nullable=False)
 
 
+class DigestPeriodSkip(Base):
+    """Periodo de resumen de un cliente que no se va a entregar (vacaciones, ya no
+    se hace...). Cuenta como resuelto: ni ``report_pending`` ni ``report_unsent``,
+    fuera de "sin entregar" y del estado del cliente; "Para entregar" lo enseña
+    como saltado. No entrega trabajo (``_ready_to_deliver`` no lo mira).
+    "Volver a pendiente" borra la fila. Migración ``digest_period_skips_v1``.
+    Fuera del Deshacer: tiene su propio botón.
+    """
+    __tablename__ = "digest_period_skips"
+    __table_args__ = (
+        UniqueConstraint("client_id", "period_start", "period_end", name="uq_digest_period_skips_period"),
+        CheckConstraint("period_end >= period_start", name="ck_digest_period_skips_period"),
+        CheckConstraint("char_length(btrim(reason)) BETWEEN 1 AND 300", name="ck_digest_period_skips_reason"),
+    )
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    client_id = Column(Integer, ForeignKey("clients.id", ondelete="CASCADE"), nullable=False)
+    period_start = Column(Date, nullable=False)
+    period_end = Column(Date, nullable=False)
+    reason = Column(String(300), nullable=False)
+    skipped_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    skipped_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
 class Lead(TimestampMixin, Base):
     __tablename__ = "leads"
 
@@ -2031,6 +2068,81 @@ class ClientScopeRequest(Base):
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 
+class ClientEngineSnapshot(Base):
+    """Última foto COMPLETA del resumen de Engine de un cliente enlazado (integración v1).
+
+    La escribe ``services/engine_sync.store_snapshot`` en una sola transacción
+    junto con sus alertas (que se fusionan por id): o todo o nada. ``summary`` es
+    el resumen saneado (bloques conocidos; ``None`` donde Engine no tiene dato).
+    ``open_alerts`` se calcula al guardar para que el resumen semanal no tenga que
+    leer las alertas. Migración ``engine_integration_v1``.
+    """
+    __tablename__ = "client_engine_snapshots"
+    __table_args__ = (
+        CheckConstraint("open_alerts >= 0", name="ck_client_engine_snapshots_open_alerts"),
+    )
+
+    client_id = Column(Integer, ForeignKey("clients.id", ondelete="CASCADE"), primary_key=True)
+    engine_client_id = Column(UUID(as_uuid=True), nullable=False)
+    summary = Column(JSONB, nullable=False)
+    open_alerts = Column(Integer, nullable=False, default=0, server_default="0")
+    # Estado de cada fuente de alertas en la última pasada ({"crawl_errors": "ok"…}).
+    alert_sources = Column(JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb"))
+    fetched_at = Column(DateTime(timezone=True), nullable=False)
+
+
+class ClientEngineAlert(Base):
+    """Alerta de Engine de la última foto (abiertas y resueltas en 30 días).
+
+    ``alert_id`` es el ``id`` estable de Engine: con él se deduplica la incidencia
+    ``engine_alert`` (``services/incident_engine_conditions.py``). Trae URLs y
+    detalle por página: NO llega nunca a la IA (``_FORBIDDEN`` en
+    ``tests/test_gsc_detail.py``).
+    """
+    __tablename__ = "client_engine_alerts"
+
+    client_id = Column(Integer, ForeignKey("client_engine_snapshots.client_id", ondelete="CASCADE"), primary_key=True)
+    alert_id = Column(String(200), primary_key=True)
+    type = Column(String(64), nullable=False)
+    severity = Column(String(16), nullable=False)
+    title = Column(String(500), nullable=False)
+    detail = Column(Text, nullable=True)
+    url = Column(Text, nullable=True)
+    engine_url = Column(Text, nullable=True)
+    urls = Column(JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb"))
+    detected_at = Column(DateTime(timezone=True), nullable=False)
+    resolved_at = Column(DateTime(timezone=True), nullable=True)
+    # Última pasada en la que Engine la mandó. Una alerta que deja de venir NO se
+    # cierra (sólo ``resolved_at`` cierra): el listado se corta en 200 y una
+    # fuente puede no estar disponible.
+    last_seen_at = Column(DateTime(timezone=True), nullable=False)
+
+
+class ClientBingConnection(Base):
+    """Cuenta de Bing Webmaster Tools de la web de un cliente (una por cliente).
+
+    ``api_key`` va cifrada con ``encrypt_vault_secret`` y nunca vuelve en una
+    respuesta; ``site_url`` es el sitio de esa cuenta que es la web del cliente.
+    ``status`` pasa a ``invalid`` (con ``last_error``) cuando Bing rechaza la
+    clave. Las cifras no se guardan (``services/bing_live.py``). Migración
+    ``client_bing_v1``. Fuera del Deshacer: guarda un secreto.
+    """
+    __tablename__ = "client_bing_connections"
+    __table_args__ = (
+        CheckConstraint("api_key LIKE 'v1:%'", name="ck_client_bing_connections_api_key"),
+        CheckConstraint("status IN ('ok','invalid')", name="ck_client_bing_connections_status"),
+        CheckConstraint("site_url ~ '^https?://'", name="ck_client_bing_connections_site_url"),
+    )
+
+    client_id = Column(Integer, ForeignKey("clients.id", ondelete="CASCADE"), primary_key=True)
+    api_key = Column(Text, nullable=False)
+    site_url = Column(String(500), nullable=False)
+    status = Column(String(16), nullable=False, default="ok", server_default="ok")
+    last_error = Column(String(500), nullable=True)
+    connected_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    connected_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
 class ClientShareLink(Base):
     """Enlace de sólo lectura para el cliente: sus resúmenes entregados y su tráfico.
 
@@ -2110,6 +2222,21 @@ class DigestSeoDetail(Base):
 
     digest_id = Column(Integer, ForeignKey("weekly_digests.id", ondelete="CASCADE"), primary_key=True)
     site_url = Column(String(255), nullable=False)
+    payload = Column(JSONB, nullable=False)
+    computed_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class DigestKpiSnapshot(Base):
+    """Indicadores clave del mes de un resumen mensual según el tipo de informe del
+    cliente (`services/digest_kpis.py`). Se pintan con código; nunca van a la IA
+    (incluyen marca/genéricas del detalle y leads). Mientras el resumen no ha salido
+    de la app se recalculan al pintarlo; después son lo que se envió. Fuera del
+    Deshacer y con la retención del detalle de Search Console (`site_url`)."""
+    __tablename__ = "digest_kpi_snapshots"
+    __table_args__ = (Index("ix_digest_kpi_snapshots_site_url", "site_url"),)
+
+    digest_id = Column(Integer, ForeignKey("weekly_digests.id", ondelete="CASCADE"), primary_key=True)
+    site_url = Column(String(255), nullable=True)
     payload = Column(JSONB, nullable=False)
     computed_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 

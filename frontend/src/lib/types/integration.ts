@@ -1,40 +1,3 @@
-// --- Engine ---
-export interface EngineSummaryData {
-  project_id: number
-  project_name: string
-  domain: string
-  /** Civil date and 30-day range represented by this immutable snapshot. */
-  as_of?: string
-  period_start?: string
-  previous_period_start?: string
-  ranking_device?: "desktop" | string
-  content_count: number
-  keyword_count?: number
-  indexed_count: number
-  inspected_count?: number
-  observed_keyword_count?: number
-  keywords_top3: number
-  keywords_top10: number
-  keywords_top20: number
-  clicks_30d: number
-  impressions_30d: number
-  clicks_previous_30d: number
-  impressions_previous_30d: number
-  clicks_change_pct: number
-  avg_position: number | null
-  trend: string
-  seo_health: { score: number | null; trend: string } | null
-  recent_changes: { severity?: string; type?: string; title: string; detail?: string; detected_at?: string }[]
-}
-
-export interface EngineAlert {
-  severity: string
-  type: string
-  title: string
-  detail: string | null
-  detected_at: string
-}
-
 // --- Weekly Digests ---
 
 export type DigestStatus = "draft" | "reviewed" | "sent"
@@ -62,6 +25,31 @@ export interface DigestContent {
   include_seo?: boolean
   /** Bloque de GA4 (visitas, conversiones, IA) en el resumen mensual. Ausente = incluido. */
   include_ga4?: boolean
+  /** Bloque «SEO (Engine)» en el resumen semanal. Ausente = incluido. */
+  include_engine?: boolean
+  /** Indicadores clave según el tipo de informe (resumen mensual). Ausente = incluido. */
+  include_kpis?: boolean
+}
+
+/** Indicadores clave del tipo de informe de un resumen mensual (`digest_kpis`). */
+export interface DigestKpis {
+  status: "ok"
+  profile: "local" | "leads" | "ecommerce" | "content"
+  month: { start: string; end: string }
+  previous: { start: string; end: string }
+  year_ago: { start: string; end: string }
+  complete: boolean
+  metrics: {
+    key: string
+    label: string
+    unit: "number" | "percent" | "position"
+    lower_is_better: boolean
+    value: number | null
+    previous: number | null
+    year_ago: number | null
+    change: number | null
+    year_change: number | null
+  }[]
 }
 
 export interface Ga4Totals {
@@ -170,6 +158,8 @@ export interface Digest {
   /** Sólo en el listado: entrega externa confirmada (la única que cuenta). */
   delivered_at?: string | null
   delivered_by_name?: string | null
+  /** Sólo en GET /digests/{id}: indicadores clave del tipo de informe (no van a la IA). */
+  kpis?: DigestKpis | null
 }
 
 export interface DigestGenerateRequest {

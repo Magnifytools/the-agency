@@ -239,3 +239,60 @@ class Ga4LiveLimiter:
 
 # Cada consulta en vivo son dos llamadas a Google (informe con totales y último día).
 ga4_live_limiter = Ga4LiveLimiter()
+
+
+class BingLiveLimiter:
+    """Sliding-window limiter for live Bing Webmaster checks, per user."""
+
+    def __init__(self) -> None:
+        self._limiter = _SlidingWindowLimiter(
+            prefix="rate:bing-live",
+            detail_fn=lambda _max_requests, _window_seconds: (
+                "Demasiadas comprobaciones en Bing seguidas. Espera un minuto."
+            ),
+        )
+
+    def check(self, key: str | int, max_requests: int, window_seconds: int) -> None:
+        self._limiter.check(key, max_requests, window_seconds)
+
+
+# Cada comprobación son hasta 26 llamadas a Bing y gastan la cuota de la web.
+bing_live_limiter = BingLiveLimiter()
+
+
+class EngineRefreshLimiter:
+    """Sliding-window limiter for the manual Engine v1 refresh, per user."""
+
+    def __init__(self) -> None:
+        self._limiter = _SlidingWindowLimiter(
+            prefix="rate:engine-refresh",
+            detail_fn=lambda _max_requests, _window_seconds: (
+                "Demasiadas actualizaciones de Engine seguidas. Espera un minuto."
+            ),
+        )
+
+    def check(self, key: str | int, max_requests: int, window_seconds: int) -> None:
+        self._limiter.check(key, max_requests, window_seconds)
+
+
+# «Actualizar» de la tarjeta «SEO · Engine»: resumen + alertas (dos llamadas).
+engine_refresh_limiter = EngineRefreshLimiter()
+
+
+class MetricsLiveLimiter:
+    """Sliding-window limiter for the live blocks of the Métricas tab (GA4 and PageSpeed), per user."""
+
+    def __init__(self) -> None:
+        self._limiter = _SlidingWindowLimiter(
+            prefix="rate:metrics-live",
+            detail_fn=lambda _max_requests, _window_seconds: (
+                "Demasiadas consultas en vivo seguidas. Espera un minuto."
+            ),
+        )
+
+    def check(self, key: str | int, max_requests: int, window_seconds: int) -> None:
+        self._limiter.check(key, max_requests, window_seconds)
+
+
+# Canales de GA4 en vivo (2-3 llamadas) y PageSpeed (una medición, ~20 s).
+metrics_live_limiter = MetricsLiveLimiter()

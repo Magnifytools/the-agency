@@ -14,7 +14,7 @@ import { Link } from "react-router-dom"
  */
 
 const CONTACT = "david@magnify.ing"
-const UPDATED = "30 de octubre de 2026"
+const UPDATED = "6 de diciembre de 2026"
 
 function LegalLayout({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -137,7 +137,9 @@ export function PrivacyPage() {
         importamos una sola vez de nuestra herramienta anterior; se guardan mientras la web esté asociada a un
         cliente activo. Con cada resumen mensual guardamos además las búsquedas y páginas que más visitas
         trajeron ese mes, las búsquedas cerca de la primera página (hasta cinco de cada) y cuántas visitas
-        llegaron con la marca y sin ella, para que el resumen entregado no cambie. Las consultas son las que
+        llegaron con la marca y sin ella, para que el resumen entregado no cambie; y los indicadores clave del
+        mes según el tipo de cliente (totales de Search Console y Analytics y sus cambios, como clics, visitas,
+        conversiones o leads). Las consultas son las que
         Google ya muestra agregadas y anonimizadas en Search Console: no identifican a ninguna persona. No
         guardamos países ni dispositivos.
       </p>
@@ -172,6 +174,10 @@ export function PrivacyPage() {
         canal, página de entrada, fuente, campaña, dispositivo, país, ciudad o evento), y The Agency pasa la
         respuesta a Claude sin guardarla. Para el informe mensual SEO local, consulta las sesiones y los usuarios
         nuevos por canal del periodo, del anterior y del año anterior, y los guarda con cada versión del informe.
+        En la pestaña Métricas de la ficha del cliente consulta en el momento las visitas, las conversiones y la
+        interacción por canal, las visitas por página de entrada y, en tiendas online, las compras y los
+        ingresos del periodo y del anterior; esa respuesta sólo se reutiliza 30 minutos en memoria y no se guarda
+        ni va a la IA.
       </p>
       <h3>Google Calendar (permiso calendar.readonly)</h3>
       <p>
@@ -191,6 +197,17 @@ export function PrivacyPage() {
         (inicio, fin y si se han borrado) para aplicar en la app lo que la persona haya movido o borrado en
         Google. De cada bloque guardamos sólo el identificador de su evento y cuándo cambió por última vez en
         Google. Borrar un evento en Google borra el bloque, nunca la tarea.
+      </p>
+
+      <h2>Bing Webmaster Tools</h2>
+      <p>
+        No es un servicio de Google, pero lo contamos igual. Cada web tiene su propia cuenta de Bing: alguien
+        del equipo con permiso para editar el cliente pega en su ficha la clave de la API de esa cuenta y elige cuál de sus sitios es
+        la web del cliente. Guardamos sólo esa clave (cifrada), el sitio elegido y quién lo conectó. Cuando
+        alguien del equipo pulsa «Comprobar en Bing», la app pregunta a Bing, para las URLs que vigilamos de esa
+        web, si las ha rastreado y cuándo, y las impresiones, clics, posición media y búsquedas que trae de cada
+        una. Esas cifras se enseñan en ese momento y no se guardan ni se envían a ningún servicio de IA.
+        Desconectar borra la clave de la app; la clave sigue activa en Bing hasta que se borre allí.
       </p>
 
       <h2>Para qué los usamos</h2>
@@ -294,7 +311,9 @@ export function PrivacyPage() {
           with the same Search Console data, imported once from our previous tool; they are kept while the
           site is linked to an active client. With each monthly report we also store that month's top
           searches and pages, the searches close to the first page (up to five of each) and how many clicks
-          came with and without the brand, so a delivered report does not change. No countries or devices are stored. In addition, a team member
+          came with and without the brand, plus that month's key indicators for the client's type (Search
+          Console and Analytics totals and their changes, such as clicks, sessions, key events or leads), so a
+          delivered report does not change. No countries or devices are stored. In addition, a team member
           with read access to clients can ask about a client's website from their Claude assistant (by
           Anthropic), connected to The Agency with their own user. To answer, The Agency queries Search
           Console at that moment (clicks, impressions, CTR and position by date, query, page, country, device
@@ -316,7 +335,10 @@ export function PrivacyPage() {
           users, key events, page views and engagement by channel, landing page, source, campaign, device,
           country, city or event); the answer goes to Claude and is not stored. For the monthly local SEO report
           we query sessions and new users by channel for the period, the previous one and a year earlier, and
-          store them with each version of the report.
+          store them with each version of the report. The client's Metrics tab queries on demand sessions, key
+          events and engagement by channel, sessions by landing page and, for online shops, purchases and revenue
+          for the period and the previous one; that answer is only reused for 30 minutes in memory, is not stored
+          and does not go to AI.
         </p>
         <p>
           <strong>Google Calendar (calendar.readonly)</strong>: each user may connect their own calendar. We
@@ -340,6 +362,15 @@ export function PrivacyPage() {
           share it with in Google. When they stop publishing or disconnect Google Calendar they can choose to
           also delete that calendar from Google (checked by default); otherwise it stays as it was and is no
           longer updated.
+        </p>
+        <p>
+          <strong>Bing Webmaster Tools</strong> (not Google): each website has its own Bing account. A team
+          member allowed to edit the client pastes that account's API key in the client's settings and picks which of its sites is the client's
+          website. We store only that key (encrypted), the chosen site and who connected it. When a team member
+          clicks "Check in Bing", the app asks Bing, for the URLs we monitor on that website, whether and when
+          it crawled them, plus their impressions, clicks, average position and search queries. Those figures
+          are shown at that moment; they are not stored and not sent to any AI service. Disconnecting deletes
+          the key from the app; it stays active in Bing until it is deleted there.
         </p>
         <p>
           Search Console and Analytics figures are shown to app users with read access to clients or reports,

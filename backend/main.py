@@ -21,7 +21,7 @@ from backend.api.routes import (
     income, expenses, expense_categories, taxes, forecasts, advisor, sync, export,
     service_templates, dailys, contacts, activity, notifications, incidents, deliveries, communication_schedules,
     changes, commands,
-    client_dashboard, client_ga4, client_gsc, local_reports, local_report_list, client_seo, client_share_links, engine_integration, investments,
+    client_bing, client_engine, client_dashboard, client_ga4, client_metrics, client_gsc, local_reports, local_report_list, client_seo, client_share_links, investments,
     search, balance,
     inbox,
     suggestions,
@@ -223,7 +223,7 @@ _HIDDEN = hidden_modules()
 _CORE_ROUTERS = [
     auth, clients, tasks, task_categories, time_entries, users, dashboard,
     projects, pm, report_policies, digests, sync, dailys, contacts, activity, notifications, incidents, deliveries, communication_schedules,
-    client_dashboard, engine_integration, inbox, extension, google_calendar,
+    client_dashboard, inbox, extension, google_calendar,
     gsc, ga4, usage_stats, job_runtime,
     # client_seo: Control SEO de la ficha (consultas y páginas de Search Console).
     client_seo,
@@ -231,6 +231,12 @@ _CORE_ROUTERS = [
     client_gsc,
     # client_ga4: GA4 en vivo de un cliente (herramientas ga4_* del MCP).
     client_ga4,
+    # client_bing: rastreo y rendimiento en Bing de las URLs clave (Control SEO).
+    client_bing,
+    # client_metrics: pestaña Métricas (estilo Site Kit) según el tipo de informe.
+    client_metrics,
+    # client_engine: Engine v1 (enlace del cliente, foto del resumen y «Actualizar»).
+    client_engine,
     # local_reports: informe mensual SEO local (pestaña de la ficha del cliente).
     # local_report_list: todos los informes SEO locales, para el historial de /digests.
     local_reports, local_report_list,

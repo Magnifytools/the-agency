@@ -9,6 +9,10 @@ import type {
   SeoImpact,
   SeoDecay,
   ClientSeoSummary,
+  ClientMetricsSummary,
+  ClientMetricsLive,
+  MetricsQuery,
+  PageSpeedResult,
   SeoGroupsResponse,
   SeoMoversParams,
   SeoMoversResponse,
@@ -179,6 +183,12 @@ import type {
   AppSuggestion,
   ClientWebHealth,
   TaskPublishCheck,
+  BingAccountSites,
+  BingCheckResult,
+  BingPageQueries,
+  ClientBingConnection,
+  ClientEngineView,
+  EngineClientOption,
 } from "./types"
 
 export const CSRF_COOKIE_NAME = "agency_csrf_token"
@@ -960,6 +970,18 @@ export const clientStatusApi = {
     api.get<ClientStatusRow[]>("/clients/portfolio", { params: { cohort } }).then((r) => r.data),
 }
 
+// --- Métricas (estilo Site Kit): lo importado + GA4 en vivo + PageSpeed ---
+export const clientMetricsApi = {
+  summary: (clientId: number, params: MetricsQuery) =>
+    api.get<ClientMetricsSummary>(`/clients/${clientId}/metrics`, { params }).then((r) => r.data),
+  /** Canales, landings y ecommerce de GA4 en vivo (cuota de Google: sólo al abrir la pestaña). */
+  analytics: (clientId: number, params: MetricsQuery) =>
+    api.get<ClientMetricsLive>(`/clients/${clientId}/metrics/analytics`, { params }).then((r) => r.data),
+  /** Una medición de PageSpeed (~20 s); `refresh` salta la caché de 6 h. */
+  pagespeed: (clientId: number, body: { strategy: "mobile" | "desktop"; refresh?: boolean }) =>
+    api.post<PageSpeedResult>(`/clients/${clientId}/metrics/pagespeed`, body, { timeout: 120_000 }).then((r) => r.data),
+}
+
 // --- Control SEO (Search Console por consulta y página; no va a la IA) ---
 export const clientSeoApi = {
   get: (clientId: number, days: SeoWindowDays) =>
@@ -990,6 +1012,47 @@ export const clientSeoApi = {
     api.get<SeoImpact>(`/clients/${clientId}/seo/impact`, { params }).then((r) => r.data),
   decay: (clientId: number) =>
     api.get<SeoDecay>(`/clients/${clientId}/seo/decay`).then((r) => r.data),
+}
+
+// Engine v1: cada llamada que va a Engine tiene 15 s por petición en el servidor;
+// enlazar y crear encadenan varias (soltar el enlace anterior, enlazar y la
+// primera foto), así que el navegador espera más.
+const ENGINE_TIMEOUT_MS = 90_000
+
+export const engineApi = {
+  /** Clientes de Engine para el selector (escritura de Clientes). */
+  listClients: () =>
+    api.get<{ clients: EngineClientOption[] }>("/engine-v1/clients", { timeout: ENGINE_TIMEOUT_MS }).then((r) => r.data.clients),
+  /** Enlace y última foto guardada; no llama a Engine. */
+  view: (clientId: number) => api.get<ClientEngineView>(`/clients/${clientId}/engine`).then((r) => r.data),
+  link: (clientId: number, engineClientId: string) =>
+    api.put<ClientEngineView>(`/clients/${clientId}/engine/link`, { engine_client_id: engineClientId }, { timeout: ENGINE_TIMEOUT_MS })
+      .then((r) => r.data),
+  create: (clientId: number, domain: string | null) =>
+    api.post<ClientEngineView>(`/clients/${clientId}/engine`, { domain }, { timeout: ENGINE_TIMEOUT_MS }).then((r) => r.data),
+  unlink: (clientId: number) =>
+    api.delete<ClientEngineView>(`/clients/${clientId}/engine/link`, { timeout: ENGINE_TIMEOUT_MS }).then((r) => r.data),
+  refresh: (clientId: number) =>
+    api.post<ClientEngineView>(`/clients/${clientId}/engine/refresh`, undefined, { timeout: ENGINE_TIMEOUT_MS }).then((r) => r.data),
+}
+
+// Bing Webmaster Tools del cliente: conexión (admin) y comprobación en vivo.
+export const clientBingApi = {
+  connection: (clientId: number) =>
+    api.get<ClientBingConnection>(`/clients/${clientId}/bing/connection`).then((r) => r.data),
+  /** Sitios verificados de la cuenta de esa clave, sin guardar nada. */
+  sites: (clientId: number, apiKey: string) =>
+    api.post<BingAccountSites>(`/clients/${clientId}/bing/connection/sites`, { api_key: apiKey }).then((r) => r.data),
+  connect: (clientId: number, apiKey: string, siteUrl: string) =>
+    api.put<ClientBingConnection>(`/clients/${clientId}/bing/connection`, { api_key: apiKey, site_url: siteUrl })
+      .then((r) => r.data),
+  disconnect: (clientId: number) =>
+    api.delete<ClientBingConnection>(`/clients/${clientId}/bing/connection`).then((r) => r.data),
+  /** Hasta 26 llamadas a Bing (4 a la vez): más margen que el resto. */
+  check: (clientId: number) =>
+    api.post<BingCheckResult>(`/clients/${clientId}/bing/check`, undefined, { timeout: 120_000 }).then((r) => r.data),
+  pageQueries: (clientId: number, url: string) =>
+    api.post<BingPageQueries>(`/clients/${clientId}/bing/page-queries`, { url }).then((r) => r.data),
 }
 
 // --- Capacity Planning ---
@@ -1053,41 +1116,6 @@ export const operationalUsageApi = {
 export const searchApi = {
   search: (q: string) =>
     api.get<SearchResults>("/search", { params: { q } }).then((r) => r.data),
-}
-
-// --- Engine Integration ---
-export interface EngineProject {
-  id: number
-  name: string
-  domain: string
-  logo_url: string | null
-  agency_client_id: number | null
-  agency_project_id: number | null
-  agency_synced_at: string | null
-}
-
-export interface EngineMetrics {
-  project_id: number
-  project_name: string
-  domain: string
-  content_count: number
-  keyword_count: number
-  avg_position: number | null
-  clicks_30d: number
-  impressions_30d: number
-}
-
-export const engineApi = {
-  listProjects: () =>
-    api.get<EngineProject[]>("/engine/projects").then((r) => r.data),
-  getMetrics: (projectId: number) =>
-    api.get<EngineMetrics>(`/engine/projects/${projectId}/metrics`).then((r) => r.data),
-  getReportData: (projectId: number, from?: string, to?: string) =>
-    api.get(`/engine/projects/${projectId}/report-data`, { params: { from_date: from, to_date: to } }).then((r) => r.data),
-  getConfig: () =>
-    api.get<{ engine_frontend_url: string | null }>("/engine/config").then((r) => r.data),
-  triggerSync: () =>
-    api.post<{ synced: number; failed: number; detail?: string }>("/engine/sync").then((r) => r.data),
 }
 
 // ── Inbox Quick Capture ────────────────────────────────────
