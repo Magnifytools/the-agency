@@ -423,9 +423,6 @@ class Client(UTCTimestampMixin, Base):
     # del ORM y las borra de la BD el paso ``the_engine_retirement_v1``
     # (startup/the_engine_retirement_schema.py). ``engine_client_id`` /
     # ``engine_url`` (abajo) son de Engine v1, otra integración: se quedan.
-    # ``vigil_slug`` (y la tabla ``vigil_summary``) siguen en la BD pero fuera del
-    # ORM desde la fase 3b de Vigil; se borran en la 3c (docs/vigil-migration.md).
-    # ``scripts/import_vigil.py`` la lee con SQL.
     # Internal flag
     is_internal = Column(Boolean, nullable=False, default=False)
     # Narrative context / dossier
@@ -483,7 +480,7 @@ class Project(UTCTimestampMixin, Base):
     id = Column(Integer, primary_key=True, autoincrement=True)
     name = Column(String(200), nullable=False)
     description = Column(Text, nullable=True)
-    project_type = Column(String(50), nullable=True)  # seo_audit, content_strategy, linkbuilding, technical_seo, custom
+    project_type = Column(String(50), nullable=True)  # seo_audit, content_strategy, linkbuilding, technical_seo, local_seo, custom
     start_date = Column(DateTime, nullable=True)
     target_end_date = Column(DateTime, nullable=True)
     actual_end_date = Column(DateTime, nullable=True)
