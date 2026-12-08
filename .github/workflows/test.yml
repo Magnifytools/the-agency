@@ -180,10 +180,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build production image without publishing
-        # El runner del VPS no tiene Docker (ver backend-test); Railway construye
-        # la imagen al desplegar, así que aquí se avisa en vez de fallar.
+        # El runner del VPS no tiene acceso a Docker (ver backend-test); Railway
+        # construye la imagen al desplegar, así que aquí se avisa en vez de fallar.
+        # El binario docker sí está instalado en el VPS, pero el usuario ghrunner
+        # no puede usar el socket: se comprueba que el demonio responde, no que
+        # exista el comando.
         run: |
-          if command -v docker >/dev/null 2>&1; then
+          if docker info >/dev/null 2>&1; then
             docker build --tag agency-ci .
           else
             echo "::warning::Docker no está disponible en el runner del VPS; la imagen la construye Railway al desplegar."
