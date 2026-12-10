@@ -7,6 +7,8 @@ Lee SÓLO lo importado por los jobs diarios (sin llamadas a Google):
   páginas principales, marca frente a genéricas).
 - GA4: `ga4_daily` (sesiones, eventos clave, visitas desde IA) y
   `ga4_lead_daily` (leads por landing).
+- Google Business Profile: `gbp_daily` y `gbp_keyword_monthly` de las fichas
+  enlazadas al cliente (`services/gbp_metrics.py`).
 
 Lo que no se importa (canales, landings y ecommerce de GA4) lo trae
 `live_analytics` en vivo y lo de velocidad `services/pagespeed.py`; la pestaña
@@ -31,7 +33,7 @@ from sqlalchemy import func, select
 from backend.db.models import (
     Client, Ga4Daily, Ga4LeadDaily, Ga4PropertySync, GscDaily, GscDetailSync, GscSiteSync,
 )
-from backend.services import ga4_live, ga4_service, seo_control
+from backend.services import ga4_live, ga4_service, gbp_metrics, seo_control
 from backend.services.gsc_service import normalize_site_url
 from backend.services.temporal import business_today
 
@@ -139,6 +141,9 @@ async def data_anchor(db, client: Client, *, today: date) -> date:
         state = await db.get(Ga4PropertySync, pid)
         if state and state.last_data_date:
             days.append(state.last_data_date)
+    gbp_last = await gbp_metrics.last_data_date(db, client.id)
+    if gbp_last:
+        days.append(gbp_last)
     return min(days) if days else today - timedelta(days=DEFAULT_LAG_DAYS)
 
 
@@ -359,9 +364,15 @@ _METRICS: dict[str, tuple[str, str, str, str, bool]] = {
     "leads": ("Leads", "leads", "leads", "number", False),
     "brand_clicks": ("Clics de búsquedas de marca", "brand", "brand_clicks", "number", False),
     "generic_clicks": ("Clics de búsquedas genéricas", "brand", "generic_clicks", "number", False),
+    "gbp_calls": ("Llamadas desde la ficha de Google", "business", "calls", "number", False),
+    "gbp_directions": ("Cómo llegar desde la ficha", "business", "directions", "number", False),
+    "gbp_website_clicks": ("Clics a la web desde la ficha", "business", "website_clicks", "number", False),
+    "gbp_impressions": ("Vistas de la ficha de Google", "business", "impressions", "number", False),
 }
 KEY_METRICS: dict[str | None, list[str]] = {
-    "local": ["clicks", "impressions", "generic_clicks", "brand_clicks", "sessions", "key_events"],
+    # Sin ficha enlazada, las de la ficha salen vacías y el informe mensual se las salta.
+    "local": ["gbp_calls", "gbp_directions", "gbp_website_clicks", "gbp_impressions",
+              "clicks", "generic_clicks", "brand_clicks", "sessions"],
     "leads": ["leads", "key_events", "conversion_rate", "sessions", "clicks", "generic_clicks"],
     "ecommerce": ["sessions", "key_events", "conversion_rate", "clicks", "impressions", "ai_sessions"],
     "content": ["clicks", "impressions", "ctr", "position", "sessions", "ai_sessions"],
@@ -374,6 +385,9 @@ def _value(block: dict, source: str, field: str, which: str) -> float | None:
         data = block["search"].get(which) if block["search"].get("status") == "ok" else None
     elif source == "analytics":
         data = block["analytics"].get(which) if block["analytics"].get("status") == "ok" else None
+    elif source == "business":
+        business = block.get("business_profile") or {}
+        data = business.get(which) if business.get("status") == "ok" else None
     elif source == "leads":
         leads = block["analytics"].get("leads") if block["analytics"].get("status") == "ok" else None
         return leads.get(which) if leads else None
@@ -411,6 +425,8 @@ async def summary(db, client: Client, *, preset: str = "28d", start: date | None
     blocks = {
         "search": await search_block(db, client, period, today=today),
         "analytics": await analytics_block(db, client, period),
+        # None: sin fichas enlazadas y sin tipo local (no se enseña nada).
+        "business_profile": await gbp_metrics.business_block(db, client, period, covered=_covered),
     }
     return {
         "client_id": client.id,
@@ -418,7 +434,6 @@ async def summary(db, client: Client, *, preset: str = "28d", start: date | None
         "period": period.as_dict(),
         "key_metrics": key_metrics(client.report_profile, blocks),
         **blocks,
-        "business_profile": {"status": "not_available"} if client.report_profile == "local" else None,
     }
 
 

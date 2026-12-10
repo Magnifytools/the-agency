@@ -228,6 +228,19 @@ async def _gsc_detail_sync_once():
         raise JobFailure("partial_failure")
 
 
+async def _gbp_sync_once():
+    """Fichas de Google Business enlazadas a clientes activos (services/gbp_service.py)."""
+    from backend.db.database import async_session
+    from backend.services.gbp_service import sync_all
+    from backend.services.job_runtime import JobFailure
+
+    result = await sync_all(async_session)
+    if result["status"] == "reconnect_required":
+        raise JobFailure("reconnect_required")
+    if result["failed"]:
+        raise JobFailure("partial_failure")
+
+
 async def _ga4_sync_once():
     from backend.db.database import async_session
     from backend.services.ga4_service import sync_all
@@ -485,6 +498,7 @@ def start_background_tasks() -> list[asyncio.Task]:
         "calendar_blocks": ("calendar-blocks", _calendar_blocks_once),
         "engine_v1": ("engine-v1-sync", _engine_v1_once),
         "monthly_drafts": ("monthly-drafts", _monthly_drafts_once),
+        "gbp": ("gbp-sync", _gbp_sync_once),
     }
 
     for key, (task_name, operation) in operations.items():

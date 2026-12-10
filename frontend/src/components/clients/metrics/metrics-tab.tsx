@@ -4,7 +4,7 @@ import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip as ChartTo
 import { BarChart3, MapPin, RefreshCw, Search, Settings } from "lucide-react"
 import { clientMetricsApi } from "@/lib/api"
 import { clientSeoKeys } from "@/lib/query-keys"
-import type { Client, ClientMetricsSummary, KeyMetric, MetricsPreset, MetricsTopRow } from "@/lib/types"
+import type { Client, ClientMetricsSummary, KeyMetric, MetricsBusinessBlock, MetricsPreset, MetricsTopRow } from "@/lib/types"
 import { reportProfileLabel } from "@/lib/report-profile"
 import {
   METRICS_PRESETS, formatMetricValue, formatRange, metricDeltaProps, metricIsInverted, metricsParams,
@@ -13,6 +13,7 @@ import {
 import { formatInt, formatPosition, formatShortDay } from "@/lib/seo-control"
 import { gscErrorLabel } from "@/lib/gsc"
 import { ga4ErrorLabel } from "@/lib/ga4"
+import { BUSINESS_FIGURES, BUSINESS_OPTIONAL, gbpErrorLabel } from "@/lib/gbp"
 import { getErrorMessage } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -24,7 +25,8 @@ import { PageSpeedCard } from "./pagespeed-card"
 
 interface Props {
   client: Client
-  onOpenSettings?: () => void
+  /** Lleva a Ajustes del cliente; `foco` = la tarjeta («informe» por defecto, «gbp»). */
+  onOpenSettings?: (foco?: string) => void
 }
 
 const STALE_TIME = 10 * 60_000
@@ -55,7 +57,7 @@ export function MetricsTab({ client, onOpenSettings }: Props) {
         <p className="text-xs text-muted-foreground">
           Tipo de informe: <span className="font-medium text-foreground">{reportProfileLabel(client.report_profile)}</span>
           {onOpenSettings && (
-            <button type="button" className="ml-1 underline hover:text-foreground" onClick={onOpenSettings}>
+            <button type="button" className="ml-1 underline hover:text-foreground" onClick={() => onOpenSettings()}>
               {client.report_profile ? "cambiar" : "elegir"}
             </button>
           )}
@@ -127,7 +129,7 @@ export function MetricsTab({ client, onOpenSettings }: Props) {
             Sin tipo de informe: se enseñan las métricas básicas. Elige si es local, captación de leads, ecommerce o contenidos.
           </p>
           {onOpenSettings && (
-            <Button size="sm" variant="outline" onClick={onOpenSettings}><Settings className="h-4 w-4 mr-1" /> Elegir tipo</Button>
+            <Button size="sm" variant="outline" onClick={() => onOpenSettings()}><Settings className="h-4 w-4 mr-1" /> Elegir tipo</Button>
           )}
         </CardContent></Card>
       )}
@@ -137,7 +139,7 @@ export function MetricsTab({ client, onOpenSettings }: Props) {
       {data.analytics.status === "ok" && params && (
         <MetricsLiveCard clientId={client.id} params={params} profile={client.report_profile ?? null} />
       )}
-      {data.profile === "local" && <BusinessProfileCard />}
+      {data.business_profile && <BusinessProfileCard block={data.business_profile} onOpenSettings={onOpenSettings} />}
       <PageSpeedCard clientId={client.id} website={client.website ?? null} />
     </div>
   )
@@ -352,15 +354,112 @@ function AnalyticsCard({ data }: { data: ClientMetricsSummary }) {
   )
 }
 
-function BusinessProfileCard() {
+function monthLabel(value: string): string {
+  return new Date(`${value}T12:00:00`).toLocaleDateString("es-ES", { month: "long", year: "numeric" })
+}
+
+/** Ficha de Google Business: lo importado de las fichas enlazadas (`gbp_metrics.py`). */
+function BusinessProfileCard({ block, onOpenSettings }: { block: MetricsBusinessBlock; onOpenSettings?: (foco?: string) => void }) {
+  const icon = <MapPin className="h-4 w-4" />
+  const title = "Ficha de Google Business"
+  if (block.status === "not_linked") {
+    return (
+      <Card>
+        <CardHeader><CardTitle className="flex items-center gap-2 text-base">{icon} {title}</CardTitle></CardHeader>
+        <CardContent className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm text-muted-foreground">
+            Sin ficha enlazada. Enlázala en Ajustes del cliente para ver llamadas, cómo llegar, clics a la web y búsquedas.
+          </p>
+          {onOpenSettings && (
+            <Button size="sm" variant="outline" onClick={() => onOpenSettings("gbp")}><Settings className="h-4 w-4 mr-1" /> Enlazar ficha</Button>
+          )}
+        </CardContent>
+      </Card>
+    )
+  }
+  if (block.status === "not_synced") {
+    const error = block.locations.map((l) => gbpErrorLabel(l.error_code)).find(Boolean)
+    return <Unavailable title={title} icon={icon}
+      message={error ?? "La ficha aún no se ha importado. Se hará en la próxima importación diaria (trae 16 meses)."} />
+  }
+  const { current, previous } = block
+  const optional = BUSINESS_OPTIONAL.filter(({ key }) => current[key] > 0 || (previous?.[key] ?? 0) > 0)
+  const series = block.series.map((row) => ({ day: formatShortDay(row.date), Vistas: row.impressions, Acciones: row.actions }))
+  const keywords = block.keywords
   return (
     <Card>
-      <CardHeader><CardTitle className="flex items-center gap-2 text-base"><MapPin className="h-4 w-4" /> Ficha de Google Business</CardTitle></CardHeader>
-      <CardContent>
-        <p className="text-sm text-muted-foreground">
-          Llamadas, cómo llegar, clics a la web y búsquedas de la ficha llegarán cuando Google dé acceso a su API.
-          Mientras, siguen saliendo de las capturas del informe SEO local.
-        </p>
+      <CardHeader className="flex flex-row items-center justify-between gap-2">
+        <CardTitle className="flex items-center gap-2 text-base">{icon} {title}</CardTitle>
+        <span className="text-xs text-muted-foreground truncate">
+          {block.locations.map((l) => l.title ?? l.location_name).join(" · ")}
+        </span>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {!block.complete && block.last_data_date && (
+          <p className="text-xs text-amber-500">Google Business tiene datos hasta el {formatShortDay(block.last_data_date)}: el periodo aún no está completo.</p>
+        )}
+        {block.pending_locations > 0 && (
+          <p className="text-xs text-muted-foreground">{block.pending_locations} ficha(s) enlazada(s) aún sin importar: no suman todavía.</p>
+        )}
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+          {[...BUSINESS_FIGURES, ...optional].map(({ key, label }) => (
+            <Total key={key} label={label} value={formatInt(current[key])} cur={current[key]} prev={previous?.[key]} />
+          ))}
+        </div>
+        {series.length > 1 && (
+          <div className="h-48" aria-label="Vistas y acciones de la ficha por día">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={series}>
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(138,138,128,0.15)" />
+                <XAxis dataKey="day" fontSize={11} tick={{ fill: "#8a8a80" }} interval="preserveStartEnd" />
+                <YAxis yAxisId="views" orientation="right" fontSize={11} tick={{ fill: "#8a8a80" }} width={48} />
+                <YAxis yAxisId="actions" fontSize={11} tick={{ fill: "#8a8a80" }} width={40} />
+                <ChartTooltip formatter={(value) => formatInt(Number(value))} contentStyle={TOOLTIP_STYLE} />
+                <Area yAxisId="views" type="monotone" dataKey="Vistas" stroke="#a78bfa" fill="#a78bfa" fillOpacity={0.12} />
+                <Area yAxisId="actions" type="monotone" dataKey="Acciones" stroke="#22c55e" fill="#22c55e" fillOpacity={0.25} />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        )}
+        <p className="text-xs text-muted-foreground">Acciones = llamadas + cómo llegar + clics a la web.</p>
+        {block.by_location.length > 1 && (
+          <ul className="text-sm rounded-lg border border-border" aria-label="Por ficha">
+            {block.by_location.map((row) => (
+              <li key={row.location_name} className="flex justify-between gap-2 px-3 py-1.5 border-b border-border/50 last:border-0">
+                <span className="truncate">{row.title ?? row.location_name}</span>
+                <span className="mono text-muted-foreground">{formatInt(row.impressions)} vistas · {formatInt(row.actions)} acciones</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {keywords ? (
+          <div className="rounded-lg border border-border">
+            <p className="px-3 py-2 text-xs font-bold uppercase tracking-wider text-muted-foreground border-b border-border">
+              Búsquedas con las que se vio · {monthLabel(keywords.month)}
+            </p>
+            <table className="w-full text-sm">
+              <thead className="sr-only"><tr><th>Búsqueda</th><th>Vistas</th><th>Cambio</th></tr></thead>
+              <tbody>
+                {keywords.rows.map((row) => (
+                  <tr key={row.keyword} className="border-b border-border/50 last:border-0">
+                    <td className="px-3 py-1.5 max-w-0 w-full truncate" title={row.keyword}>{row.keyword}</td>
+                    <td className="px-2 py-1.5 mono text-right">
+                      {row.impressions != null ? formatInt(row.impressions) : `< ${formatInt(row.threshold ?? 0)}`}
+                    </td>
+                    <td className="px-3 py-1.5 text-right">
+                      {row.impressions != null && keywords.has_previous && <DeltaBadge value={pct(row.impressions, row.previous)} digits={1} />}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {keywords.total > keywords.rows.length && (
+              <p className="px-3 py-2 text-xs text-muted-foreground">{formatInt(keywords.total)} búsquedas en total ese mes.</p>
+            )}
+          </div>
+        ) : (
+          <p className="text-xs text-muted-foreground">Google da las búsquedas por mes cerrado: aún no hay ningún mes importado.</p>
+        )}
       </CardContent>
     </Card>
   )

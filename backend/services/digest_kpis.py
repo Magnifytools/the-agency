@@ -47,7 +47,8 @@ def build(profile: str, summary: dict) -> dict | None:
     if not metrics:
         return None
     period = summary["period"]
-    sources = [summary[name] for name in ("search", "analytics") if summary[name].get("status") == "ok"]
+    sources = [summary[name] for name in ("search", "analytics", "business_profile")
+               if (summary.get(name) or {}).get("status") == "ok"]
     return {
         "status": "ok",
         "profile": profile,

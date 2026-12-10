@@ -120,4 +120,11 @@ def job_definitions() -> tuple[JobDefinition, ...]:
                       "Desde el día indicado de cada mes, prepara el borrador del informe del mes anterior de cada cliente con el informe mensual encendido y avisa al responsable para que lo revise. Nunca lo envía.",
                       None if settings.MONTHLY_DRAFTS_ENABLED
                       else "Los borradores automáticos están apagados (MONTHLY_DRAFTS_ENABLED)."),
+        # Lock 25. Diario: cifras y búsquedas de las fichas de Google Business
+        # enlazadas a clientes activos (services/gbp_service.py).
+        JobDefinition(JobSpec("gbp", 25, 86400, timeout_seconds=1800, retry_seconds=3600),
+                      "Importar Google Business Profile",
+                      "Guarda las cifras diarias (vistas, llamadas, cómo llegar, clics a la web) y las búsquedas de cada mes de las fichas de Google enlazadas a clientes activos.",
+                      None if settings.GOOGLE_CLIENT_ID and settings.GOOGLE_CLIENT_SECRET
+                      else "Google OAuth no está configurado."),
     )

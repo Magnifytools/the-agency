@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.db.models import Base, Client, Project
 from backend.startup import deployment_schema, schema_baseline
+from backend.startup.google_business_schema import CONTRACT as GOOGLE_BUSINESS_CONTRACT
 from backend.startup.readiness import check_database_ready
 from backend.startup.schema_runner import run_schema_migrations
 from backend.startup.the_engine_retirement_schema import (
@@ -31,7 +32,9 @@ ENGINE_V1 = {("clients", "engine_client_id"), ("clients", "engine_url")}
 # Pasos publicados después de este (aditivos): llegan vacíos.
 LATER = {("clients", "report_profile")}
 # Tablas nuevas de pasos posteriores (no tocan clients ni projects).
-LATER_TABLES = {("digest_kpi_snapshots", c) for c in ("digest_id", "site_url", "payload", "computed_at")}
+LATER_TABLES = {("digest_kpi_snapshots", c) for c in ("digest_id", "site_url", "payload", "computed_at")} | {
+    (table, column) for table, cols in GOOGLE_BUSINESS_CONTRACT["columns"].items() for column in cols
+}
 
 
 async def reset(engine):

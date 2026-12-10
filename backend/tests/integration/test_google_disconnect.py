@@ -52,7 +52,8 @@ async def test_desconectar_sin_purgar_revoca_y_conserva_las_cifras(admin_client,
     resp = await admin_client.post(f"/api/gsc/connections/{mine}/disconnect")
 
     assert resp.status_code == 200
-    assert resp.json() == {"status": "disconnected", "google_revoked": True, "purged": None}
+    assert resp.json() == {"status": "disconnected", "google_revoked": True, "purged": None,
+                           "revoke_skipped": None}
     _no_real_google_revoke.assert_awaited_once_with("token-a")
     db_session.expire_all()
     assert await db_session.get(GscConnection, mine) is None

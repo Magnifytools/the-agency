@@ -175,11 +175,12 @@ def _no_real_google_revoke(monkeypatch):
     llaman a la función real con httpx simulado. Un test que quiera ver la
     llamada usa este fixture (``_no_real_google_revoke``) y mira sus llamadas.
     """
-    from backend.api.routes import google_calendar, gsc
+    from backend.api.routes import gbp, google_calendar, gsc
 
     fake = AsyncMock(return_value=True)
     monkeypatch.setattr(gsc, "revoke_token", fake)
     monkeypatch.setattr(google_calendar, "revoke_token", fake)
+    monkeypatch.setattr(gbp, "revoke_token", fake)
     return fake
 
 
@@ -256,6 +257,24 @@ def _no_real_bing(monkeypatch):
         raise AssertionError(f"Petición real a Bing en un test: {request.url.path}")
 
     monkeypatch.setattr(bing_live, "_transport", lambda: httpx.MockTransport(_refuse))
+
+
+@pytest.fixture(autouse=True)
+def _no_real_gbp(monkeypatch):
+    """Google Business nunca sale a la red en los tests.
+
+    Un test que quiera respuestas sustituye `gbp_service._transport` por un
+    `httpx.MockTransport` propio (ver `tests/gbp_fake.py`).
+    """
+    import httpx
+
+    from backend.services import gbp_service
+
+    def _refuse(request):
+        raise AssertionError(f"Petición real a Google Business en un test: {request.url.path}")
+
+    monkeypatch.setattr(gbp_service, "_transport", lambda: httpx.MockTransport(_refuse))
+    gbp_service.clear_locations_cache()
 
 
 @pytest.fixture(autouse=True)

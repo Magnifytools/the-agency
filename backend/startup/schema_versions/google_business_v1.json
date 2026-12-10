@@ -1,0 +1,83 @@
+{
+  "version": "20261210_google_business_v1",
+  "statements": [
+    "CREATE TABLE IF NOT EXISTS gbp_connections (\n id SERIAL PRIMARY KEY,\n google_email VARCHAR(255),\n refresh_token TEXT NOT NULL,\n status VARCHAR(32) NOT NULL,\n connected_by INTEGER REFERENCES users(id) ON DELETE SET NULL,\n connected_at TIMESTAMPTZ NOT NULL DEFAULT now(),\n CONSTRAINT ck_gbp_connections_refresh_token CHECK (refresh_token LIKE 'v1:%'),\n CONSTRAINT ck_gbp_connections_status CHECK (status IN ('connected','reconnect_required'))\n)",
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_gbp_connections_google_email ON gbp_connections (google_email) WHERE google_email IS NOT NULL",
+    "CREATE TABLE IF NOT EXISTS client_gbp_locations (\n client_id INTEGER NOT NULL REFERENCES clients(id) ON DELETE CASCADE,\n location_name VARCHAR(64) NOT NULL,\n title VARCHAR(300),\n address VARCHAR(500),\n website VARCHAR(500),\n linked_by INTEGER REFERENCES users(id) ON DELETE SET NULL,\n linked_at TIMESTAMPTZ NOT NULL DEFAULT now(),\n PRIMARY KEY (client_id, location_name),\n CONSTRAINT ck_client_gbp_locations_name CHECK (location_name ~ '^locations/[0-9]+$')\n)",
+    "CREATE INDEX IF NOT EXISTS ix_client_gbp_locations_location ON client_gbp_locations (location_name)",
+    "CREATE TABLE IF NOT EXISTS gbp_location_sync (\n location_name VARCHAR(64) PRIMARY KEY,\n connection_id INTEGER REFERENCES gbp_connections(id) ON DELETE SET NULL,\n backfilled_at TIMESTAMPTZ,\n last_data_date DATE,\n last_synced_at TIMESTAMPTZ,\n error_code VARCHAR(40),\n keywords_through DATE\n)",
+    "CREATE TABLE IF NOT EXISTS gbp_daily (\n location_name VARCHAR(64) NOT NULL,\n date DATE NOT NULL,\n impressions_search_mobile INTEGER NOT NULL DEFAULT 0,\n impressions_search_desktop INTEGER NOT NULL DEFAULT 0,\n impressions_maps_mobile INTEGER NOT NULL DEFAULT 0,\n impressions_maps_desktop INTEGER NOT NULL DEFAULT 0,\n call_clicks INTEGER NOT NULL DEFAULT 0,\n direction_requests INTEGER NOT NULL DEFAULT 0,\n website_clicks INTEGER NOT NULL DEFAULT 0,\n conversations INTEGER NOT NULL DEFAULT 0,\n bookings INTEGER NOT NULL DEFAULT 0,\n food_orders INTEGER NOT NULL DEFAULT 0,\n food_menu_clicks INTEGER NOT NULL DEFAULT 0,\n PRIMARY KEY (location_name, date)\n)",
+    "CREATE TABLE IF NOT EXISTS gbp_keyword_monthly (\n location_name VARCHAR(64) NOT NULL,\n month DATE NOT NULL,\n keyword VARCHAR(300) NOT NULL,\n impressions INTEGER,\n threshold INTEGER,\n PRIMARY KEY (location_name, month, keyword),\n CONSTRAINT ck_gbp_keyword_monthly_month CHECK (EXTRACT(DAY FROM month) = 1),\n CONSTRAINT ck_gbp_keyword_monthly_value CHECK (impressions IS NOT NULL OR threshold IS NOT NULL)\n)"
+  ],
+  "columns": {
+    "gbp_connections": {
+      "id": ["int4", false, null],
+      "google_email": ["varchar", true, 255],
+      "refresh_token": ["text", false, null],
+      "status": ["varchar", false, 32],
+      "connected_by": ["int4", true, null],
+      "connected_at": ["timestamptz", false, null]
+    },
+    "client_gbp_locations": {
+      "client_id": ["int4", false, null],
+      "location_name": ["varchar", false, 64],
+      "title": ["varchar", true, 300],
+      "address": ["varchar", true, 500],
+      "website": ["varchar", true, 500],
+      "linked_by": ["int4", true, null],
+      "linked_at": ["timestamptz", false, null]
+    },
+    "gbp_location_sync": {
+      "location_name": ["varchar", false, 64],
+      "connection_id": ["int4", true, null],
+      "backfilled_at": ["timestamptz", true, null],
+      "last_data_date": ["date", true, null],
+      "last_synced_at": ["timestamptz", true, null],
+      "error_code": ["varchar", true, 40],
+      "keywords_through": ["date", true, null]
+    },
+    "gbp_daily": {
+      "location_name": ["varchar", false, 64],
+      "date": ["date", false, null],
+      "impressions_search_mobile": ["int4", false, null],
+      "impressions_search_desktop": ["int4", false, null],
+      "impressions_maps_mobile": ["int4", false, null],
+      "impressions_maps_desktop": ["int4", false, null],
+      "call_clicks": ["int4", false, null],
+      "direction_requests": ["int4", false, null],
+      "website_clicks": ["int4", false, null],
+      "conversations": ["int4", false, null],
+      "bookings": ["int4", false, null],
+      "food_orders": ["int4", false, null],
+      "food_menu_clicks": ["int4", false, null]
+    },
+    "gbp_keyword_monthly": {
+      "location_name": ["varchar", false, 64],
+      "month": ["date", false, null],
+      "keyword": ["varchar", false, 300],
+      "impressions": ["int4", true, null],
+      "threshold": ["int4", true, null]
+    }
+  },
+  "primary_keys": {
+    "gbp_connections": ["id"],
+    "client_gbp_locations": ["client_id", "location_name"],
+    "gbp_location_sync": ["location_name"],
+    "gbp_daily": ["location_name", "date"],
+    "gbp_keyword_monthly": ["location_name", "month", "keyword"]
+  },
+  "foreign_keys": [
+    {"table": "gbp_connections", "column": "connected_by", "references": "users", "on_delete": "n"},
+    {"table": "client_gbp_locations", "column": "client_id", "references": "clients", "on_delete": "c"},
+    {"table": "client_gbp_locations", "column": "linked_by", "references": "users", "on_delete": "n"},
+    {"table": "gbp_location_sync", "column": "connection_id", "references": "gbp_connections", "on_delete": "n"}
+  ],
+  "check_constraints": {
+    "gbp_connections": ["ck_gbp_connections_refresh_token", "ck_gbp_connections_status"],
+    "client_gbp_locations": ["ck_client_gbp_locations_name"],
+    "gbp_keyword_monthly": ["ck_gbp_keyword_monthly_month", "ck_gbp_keyword_monthly_value"]
+  },
+  "unique_indexes": [
+    {"table": "gbp_connections", "columns": ["google_email"], "predicate": "(google_email IS NOT NULL)"}
+  ]
+}
