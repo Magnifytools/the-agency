@@ -95,7 +95,7 @@ async def test_resumen_28_dias_acaba_en_la_fuente_mas_atrasada(admin_client, acm
     keys = {m["key"]: m for m in body["key_metrics"]}
     assert list(keys) == client_metrics.KEY_METRICS["local"]
     assert keys["generic_clicks"]["value"] == 3 and keys["clicks"]["change"] == 0.0
-    assert body["business_profile"] == {"status": "not_available"}
+    assert body["business_profile"] == {"status": "not_linked"}
 
 
 async def test_mes_pasado_y_falta_de_datos_del_ano_anterior(admin_client, acme):

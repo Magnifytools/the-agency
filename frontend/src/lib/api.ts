@@ -4,6 +4,10 @@ import axios, { type GenericAbortSignal, type InternalAxiosRequestConfig } from 
 import { toast } from "sonner"
 import type { UploadProgressHandler } from "@/hooks/use-file-upload"
 import type {
+  ClientGbpView,
+  GbpCandidate,
+  GbpDisconnectResult,
+  GbpStatus,
   ClientLeads,
   SeoAnnotations,
   SeoImpact,
@@ -1392,11 +1396,30 @@ export const gscApi = {
   getStatus: () => api.get<GscStatus>("/gsc/status").then((r) => r.data),
   getAuthUrl: () => api.get<{ url: string }>("/gsc/auth-url").then((r) => r.data),
   disconnect: (connectionId: number, purgeData = false) =>
-    api.post<{ status: string; google_revoked: boolean; purged: { gsc_sites: number; gsc_rows: number; gsc_query_rows: number; gsc_page_rows: number; ga4_properties: number; ga4_rows: number } | null }>(
+    api.post<{ status: string; google_revoked: boolean; revoke_skipped?: string | null; purged: { gsc_sites: number; gsc_rows: number; gsc_query_rows: number; gsc_page_rows: number; ga4_properties: number; ga4_rows: number } | null }>(
       `/gsc/connections/${connectionId}/disconnect`, { purge_data: purgeData },
     ).then((r) => r.data),
   listSites: () => api.get<{ sites: { site_url: string; permission: string | null; google_email: string | null }[] }>("/gsc/sites").then((r) => r.data),
   sync: () => api.post<{ status: string; synced: number; failed: number }>("/gsc/sync").then((r) => r.data),
+}
+
+// ── Google Business Profile ───────────────────────────────
+
+export const gbpApi = {
+  getStatus: () => api.get<GbpStatus>("/gbp/status").then((r) => r.data),
+  getAuthUrl: () => api.get<{ url: string }>("/gbp/auth-url").then((r) => r.data),
+  disconnect: (connectionId: number, purgeData = false) =>
+    api.post<GbpDisconnectResult>(`/gbp/connections/${connectionId}/disconnect`, { purge_data: purgeData })
+      .then((r) => r.data),
+  sync: () => api.post<{ status: string; synced: number; failed: number }>("/gbp/sync").then((r) => r.data),
+  clientView: (clientId: number) => api.get<ClientGbpView>(`/clients/${clientId}/gbp`).then((r) => r.data),
+  candidates: (clientId: number) =>
+    api.get<{ locations: GbpCandidate[] }>(`/clients/${clientId}/gbp/candidates`).then((r) => r.data),
+  link: (clientId: number, locationName: string) =>
+    api.post<ClientGbpView>(`/clients/${clientId}/gbp/locations`, { location_name: locationName }).then((r) => r.data),
+  unlink: (clientId: number, locationName: string) =>
+    api.delete<ClientGbpView>(`/clients/${clientId}/gbp/locations/${locationName.replace(/^locations\//, "")}`)
+      .then((r) => r.data),
 }
 
 // ── Festivos ─────────────────────────────────────────────

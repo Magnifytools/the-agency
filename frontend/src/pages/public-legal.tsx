@@ -14,7 +14,7 @@ import { Link } from "react-router-dom"
  */
 
 const CONTACT = "david@magnify.ing"
-const UPDATED = "6 de diciembre de 2026"
+const UPDATED = "10 de diciembre de 2026"
 
 function LegalLayout({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -72,6 +72,11 @@ export function AboutPage() {
           desde su asistente Claude y para el informe mensual SEO local.
         </li>
         <li>
+          <strong>Google Business Profile</strong> (sólo lectura): importa cada día las vistas de la ficha de
+          Google de nuestros clientes, las llamadas, las peticiones de cómo llegar, los clics a su web y, cada
+          mes, las búsquedas con las que se vio la ficha, para enseñarlas en su ficha y en su resumen mensual.
+        </li>
+        <li>
           <strong>Google Calendar</strong> (sólo lectura, opcional y personal): cada persona puede conectar
           su calendario para ver su próxima reunión y sus reuniones junto a sus bloques de trabajo en Mi agenda.
         </li>
@@ -83,7 +88,8 @@ export function AboutPage() {
       </ul>
       <p>
         The Agency sólo escribe en Google en ese calendario «The Agency», y sólo si la persona lo activa:
-        nunca modifica ni borra nada en sus otros calendarios ni en Search Console o Analytics. Aparte de eso,
+        nunca modifica ni borra nada en sus otros calendarios ni en Search Console, Analytics o las fichas de
+        Google Business. Aparte de eso,
         lo único que pide a Google es retirar su propio acceso cuando se desconecta una cuenta.
       </p>
       <p>
@@ -98,13 +104,15 @@ export function AboutPage() {
           (including per-query and per-page detail for the last 120 days and monthly per-query totals for
           up to 16 months) and Google Analytics data (including daily lead events per landing page and
           channel) (read-only) for our clients' websites to track their traffic and to add
-          a block of figures to the monthly report each client receives. Our team can also query Search
+          a block of figures to the monthly report each client receives. It also reads (read-only) our clients'
+          Google Business Profile figures: daily profile views, calls, direction requests and website clicks,
+          and the monthly search keywords the profile was seen for. Our team can also query Search
           Console and Google Analytics on demand from their Claude assistant (those answers are not stored) and
           prepares a monthly local SEO report for the clients who have one. Each user may optionally connect
           their own Google Calendar (read-only) to see their next meeting and their meetings next to their work blocks,
           and may choose to publish their work blocks to a separate "The Agency" calendar that the app creates in
           their account. That calendar is the only thing the app ever writes to in Google; it never changes or
-          deletes anything in other calendars, Search Console or Analytics. Otherwise, the only request it makes
+          deletes anything in other calendars, Search Console, Analytics or Business Profiles. Otherwise, the only request it makes
           is to revoke its own access when an account is disconnected. See the <Link to="/privacidad">privacy policy</Link>.
         </p>
       </div>
@@ -179,6 +187,18 @@ export function PrivacyPage() {
         ingresos del periodo y del anterior; esa respuesta sólo se reutiliza 30 minutos en memoria y no se guarda
         ni va a la IA.
       </p>
+      <h3>Google Business Profile (permiso business.manage)</h3>
+      <p>
+        Un administrador conecta, aparte de Search Console, las cuentas de Google que gestionan las fichas de
+        nuestros clientes, y en la ficha de cada cliente se eligen sus fichas. Google sólo ofrece este permiso
+        con lectura y escritura, pero The Agency sólo lee: nunca cambia, publica ni borra nada en una ficha.
+        Leemos la lista de fichas que gestiona la cuenta (nombre, dirección y web, para elegirlas) y, de cada
+        ficha elegida, guardamos por día las vistas en la Búsqueda y en Maps (en móvil y ordenador), las
+        llamadas, las peticiones de cómo llegar, los clics a la web y, si el negocio las usa, los mensajes,
+        las reservas, los pedidos y los clics al menú; y por mes, las búsquedas con las que se vio la ficha y
+        cuántas veces (Google sólo da un umbral cuando son pocas). Son cifras que Google ya da agregadas: no
+        identifican a ninguna persona. No leemos reseñas, fotos, publicaciones ni mensajes.
+      </p>
       <h3>Google Calendar (permiso calendar.readonly)</h3>
       <p>
         Cada persona puede conectar su propio calendario. Leemos el título, la descripción, el inicio y el
@@ -216,9 +236,10 @@ export function PrivacyPage() {
         <li>Ver en la ficha qué búsquedas, páginas y secciones ganan o pierden tráfico y cuánto viene de la marca.</li>
         <li>Ver cómo ha evolucionado la posición de cada búsqueda en los últimos meses.</li>
         <li>Ver qué páginas de entrada y qué canales traen leads a cada cliente.</li>
+        <li>Ver en la ficha de cada cliente cuántas llamadas, peticiones de cómo llegar y clics a su web trae su ficha de Google, y con qué búsquedas se ve.</li>
         <li>Contestar las preguntas que el equipo hace desde su asistente Claude sobre el tráfico de Google de un cliente, consultando Search Console y Analytics en ese momento.</li>
         <li>Preparar el informe mensual SEO local que reciben los clientes que lo tienen contratado (HTML y PDF), con las cifras de su página principal, de su web y de su ficha de Google.</li>
-        <li>Añadir un bloque de cifras al resumen mensual que enviamos a cada cliente y a la página de sólo lectura que el cliente puede abrir con su enlace privado: los totales del mes y, en los mensuales, las búsquedas y páginas que más visitas trajeron, las que están cerca de la primera página y la parte que llega con la marca.</li>
+        <li>Añadir un bloque de cifras al resumen mensual que enviamos a cada cliente y a la página de sólo lectura que el cliente puede abrir con su enlace privado: los totales del mes y, en los mensuales, las búsquedas y páginas que más visitas trajeron, las que están cerca de la primera página, la parte que llega con la marca y, en negocios locales, las llamadas, cómo llegar, clics a la web y vistas de su ficha de Google.</li>
         <li>Enseñar a cada persona su próxima reunión y sus reuniones de la semana junto a sus bloques de trabajo, avisarla antes y, si su equipo lo tiene activado, incluir el título y la hora en su plan de la mañana, que puede publicarse en el canal interno del equipo.</li>
         <li>Que quien lo active vea y mueva sus bloques de trabajo desde su propio Google Calendar.</li>
       </ul>
@@ -229,8 +250,9 @@ export function PrivacyPage() {
         equipo pregunta desde su asistente Claude (el resumen de tráfico que ya enseña la ficha del cliente y
         las consultas a Search Console y Analytics descritas arriba) y cuando pide a Claude un borrador de los
         textos del informe mensual SEO local, que recibe las cifras ya calculadas de ese informe para
-        redactarlos y que el equipo revisa antes de enviarlo. Ni las cifras diarias de Analytics guardadas ni
-        el detalle guardado por búsqueda y página se envían a ningún servicio de IA.
+        redactarlos y que el equipo revisa antes de enviarlo. Ni las cifras diarias de Analytics guardadas, ni
+        el detalle guardado por búsqueda y página, ni las cifras y búsquedas de las fichas de Google Business se
+        envían a ningún servicio de IA.
       </p>
       <p>
         El uso y la transferencia a cualquier otra aplicación de la información recibida de las APIs de Google
@@ -241,7 +263,7 @@ export function PrivacyPage() {
 
       <h2>Quién los ve</h2>
       <p>
-        Las cifras de Search Console y Analytics las ven, dentro de la app, las personas con permiso de
+        Las cifras de Search Console, Analytics y Google Business las ven, dentro de la app, las personas con permiso de
         lectura sobre clientes o resúmenes, y el cliente al que pertenecen. Los eventos de calendario sólo los
         ve su dueño. El calendario «The Agency» está en la cuenta de Google de esa persona: lo ve ella y
         quien ella decida en Google. No compartimos los datos con terceros salvo con los proveedores que alojan la app
@@ -252,7 +274,7 @@ export function PrivacyPage() {
       <h2>Cómo los protegemos</h2>
       <p>
         Los tokens de Google se guardan cifrados. Las conexiones van siempre por HTTPS. Conectar y desconectar
-        cuentas de Search Console y Analytics sólo lo puede hacer un administrador.
+        cuentas de Search Console, Analytics y Google Business sólo lo puede hacer un administrador.
       </p>
 
       <h2>Cuánto tiempo los guardamos y cómo borrarlos</h2>
@@ -265,13 +287,21 @@ export function PrivacyPage() {
         Las búsquedas y páginas guardadas con un resumen mensual se conservan con ese resumen y se borran
         con él o cuando la web deja de estar asociada a un cliente activo.
         Los leads por página de entrada y canal se conservan como mucho 16 meses y se borran antes si la
-        propiedad de Analytics deja de estar asociada a un cliente activo. Los eventos de calendario importados
+        propiedad de Analytics deja de estar asociada a un cliente activo. Las cifras diarias de una ficha de
+        Google Business se conservan mientras esté elegida en un cliente activo y las búsquedas por mes, como
+        mucho 16 meses; las dos se borran cuando la ficha deja de estar elegida en un cliente activo. Los eventos de calendario importados
         se borran automáticamente 30 días después de terminar.
       </p>
       <ul>
         <li>
           Al desconectar cualquier cuenta de Google en la app, The Agency borra el token guardado y pide a Google
-          que revoque su acceso a esa cuenta.
+          que revoque su acceso a esa cuenta. La excepción: si la misma cuenta sigue conectada a Search Console y
+          a Google Business y se desconecta sólo de una, no se pide la revocación (Google retira el acceso entero
+          y se caería también la otra); se pide al desconectarla de la otra, o se puede retirar desde Google.
+        </li>
+        <li>
+          Al desconectar una cuenta de Google Business, el administrador puede elegir borrar también las cifras y
+          búsquedas importadas de las fichas que se leían con ella. Si no lo elige, se conservan.
         </li>
         <li>
           Al desconectar una cuenta de Search Console y Analytics, el administrador puede elegir borrar también
@@ -341,6 +371,22 @@ export function PrivacyPage() {
           and does not go to AI.
         </p>
         <p>
+          <strong>Google Business Profile (business.manage)</strong>: an admin connects, separately from Search
+          Console, the Google accounts that manage our clients' Business Profiles, and each client's profiles are
+          picked in the app. Google only offers this permission as read and write, but The Agency only reads: it
+          never changes, posts or deletes anything on a profile. We read the list of profiles the account
+          manages (name, address and website, to pick them) and, for each picked profile, store per day the
+          views on Search and Maps (mobile and desktop), calls, direction requests, website clicks and, when the
+          business uses them, conversations, bookings, food orders and menu clicks; and per month, the search
+          keywords the profile was seen for and how many times (Google only gives a threshold when they are few).
+          These figures come aggregated from Google and identify no one. We do not read reviews, photos, posts or
+          messages. They are shown in the client's page and, for local businesses, in the key figures of the
+          monthly report; they are never sent to any AI service. Daily figures are kept while the profile is
+          picked for an active client and monthly keywords for up to 16 months; both are deleted when the profile
+          is no longer picked for an active client, and the admin can choose to delete them when disconnecting
+          the account.
+        </p>
+        <p>
           <strong>Google Calendar (calendar.readonly)</strong>: each user may connect their own calendar. We
           read the title, description, start and end of events from Monday of the current week to the end
           of the next one and store them to show that user their next meeting, remind them before it starts
@@ -404,7 +450,9 @@ export function PrivacyPage() {
           and deleted earlier when the Analytics property is no longer linked to an active client. Imported
           calendar events are deleted automatically 30 days
           after they end. Disconnecting any Google
-          account deletes the stored token and asks Google to revoke The Agency's access to it. When
+          account deletes the stored token and asks Google to revoke The Agency's access to it, except when the
+          same account is still connected to the other of Search Console and Google Business (Google revokes
+          the whole access, so it would break the other one too). When
           disconnecting a Search Console and Analytics account, the admin can choose to also delete the
           figures imported for the websites and properties read through it, including query and page detail,
           monthly per-query totals (also those imported from our previous tool), the searches and pages

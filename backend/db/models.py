@@ -2241,6 +2241,98 @@ class DigestKpiSnapshot(Base):
     computed_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
+# ── Google Business Profile (migración google_business_v1) ───────────
+
+
+class GbpConnection(Base):
+    """Una cuenta de Google conectada con permiso `business.manage` (fichas de
+    Google Business). Aparte de Search Console: es un permiso sensible y sólo
+    hace falta en las cuentas que gestionan fichas. Token cifrado, nunca vuelve."""
+    __tablename__ = "gbp_connections"
+    __table_args__ = (
+        CheckConstraint("refresh_token LIKE 'v1:%'", name="ck_gbp_connections_refresh_token"),
+        CheckConstraint("status IN ('connected','reconnect_required')", name="ck_gbp_connections_status"),
+        Index("uq_gbp_connections_google_email", "google_email", unique=True,
+              postgresql_where=text("google_email IS NOT NULL")),
+    )
+
+    id = Column(Integer, primary_key=True)
+    google_email = Column(String(255), nullable=True)  # en minúsculas
+    refresh_token = Column(Text, nullable=False)
+    status = Column(String(32), nullable=False)  # connected | reconnect_required
+    connected_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    connected_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class ClientGbpLocation(Base):
+    """Ficha de Google Business enlazada a un cliente (puede tener varias: un hotel
+    y su restaurante). `location_name` = `locations/<id>` de la API. Título,
+    dirección y web son una copia para pintar la tarjeta sin llamar a Google.
+    Fuera del Deshacer (se escribe con su propia tarjeta)."""
+    __tablename__ = "client_gbp_locations"
+    __table_args__ = (
+        CheckConstraint("location_name ~ '^locations/[0-9]+$'", name="ck_client_gbp_locations_name"),
+        Index("ix_client_gbp_locations_location", "location_name"),
+    )
+
+    client_id = Column(Integer, ForeignKey("clients.id", ondelete="CASCADE"), primary_key=True)
+    location_name = Column(String(64), primary_key=True)
+    title = Column(String(300), nullable=True)
+    address = Column(String(500), nullable=True)
+    website = Column(String(500), nullable=True)
+    linked_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    linked_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class GbpLocationSync(Base):
+    """Estado de la importación de una ficha: qué cuenta la ve, hasta qué día hay
+    cifras y hasta qué mes hay búsquedas (`keywords_through`, día 1)."""
+    __tablename__ = "gbp_location_sync"
+
+    location_name = Column(String(64), primary_key=True)
+    connection_id = Column(Integer, ForeignKey("gbp_connections.id", ondelete="SET NULL"), nullable=True)
+    backfilled_at = Column(DateTime(timezone=True), nullable=True)
+    last_data_date = Column(Date, nullable=True)
+    last_synced_at = Column(DateTime(timezone=True), nullable=True)
+    error_code = Column(String(40), nullable=True)
+    keywords_through = Column(Date, nullable=True)
+
+
+class GbpDaily(Base):
+    """Cifras diarias de una ficha (Business Profile Performance API)."""
+    __tablename__ = "gbp_daily"
+
+    location_name = Column(String(64), primary_key=True)
+    date = Column(Date, primary_key=True)
+    impressions_search_mobile = Column(Integer, nullable=False, default=0, server_default="0")
+    impressions_search_desktop = Column(Integer, nullable=False, default=0, server_default="0")
+    impressions_maps_mobile = Column(Integer, nullable=False, default=0, server_default="0")
+    impressions_maps_desktop = Column(Integer, nullable=False, default=0, server_default="0")
+    call_clicks = Column(Integer, nullable=False, default=0, server_default="0")
+    direction_requests = Column(Integer, nullable=False, default=0, server_default="0")
+    website_clicks = Column(Integer, nullable=False, default=0, server_default="0")
+    conversations = Column(Integer, nullable=False, default=0, server_default="0")
+    bookings = Column(Integer, nullable=False, default=0, server_default="0")
+    food_orders = Column(Integer, nullable=False, default=0, server_default="0")
+    food_menu_clicks = Column(Integer, nullable=False, default=0, server_default="0")
+
+
+class GbpKeywordMonthly(Base):
+    """Búsquedas con las que se vio la ficha en un mes. Google da la cifra
+    (`impressions`) o, si es pequeña, sólo que es menor que `threshold`."""
+    __tablename__ = "gbp_keyword_monthly"
+    __table_args__ = (
+        CheckConstraint("EXTRACT(DAY FROM month) = 1", name="ck_gbp_keyword_monthly_month"),
+        CheckConstraint("impressions IS NOT NULL OR threshold IS NOT NULL", name="ck_gbp_keyword_monthly_value"),
+    )
+
+    location_name = Column(String(64), primary_key=True)
+    month = Column(Date, primary_key=True)
+    keyword = Column(String(300), primary_key=True)
+    impressions = Column(Integer, nullable=True)
+    threshold = Column(Integer, nullable=True)
+
+
 class GscPageDaily(Base):
     """Cifras diarias finales por página de una propiedad (sólo los últimos 120 días).
 

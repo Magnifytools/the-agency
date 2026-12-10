@@ -39,6 +39,10 @@ def test_provisional_si_alguna_fuente_no_tiene_el_mes_cerrado():
     kpis = digest_kpis.build("local", _summary(search={"status": "ok", "complete": False}))
     assert kpis["complete"] is False
     assert "provisionales" in digest_kpis.headline(kpis)
+    # También si es la ficha de Google la que aún no tiene el mes entero.
+    kpis = digest_kpis.build("local", _summary(business_profile={"status": "ok", "complete": False}))
+    assert kpis["complete"] is False
+    assert digest_kpis.build("local", _summary(business_profile={"status": "not_linked"}))["complete"] is True
 
 
 def test_filas_con_su_unidad_y_el_signo_de_mejora():

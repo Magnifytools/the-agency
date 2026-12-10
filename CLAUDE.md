@@ -838,20 +838,73 @@ admin_users, admin_settings
   al responsable (`digest_generated`, enlace al editor). Nunca entrega: queda como
   borrador para revisar. Máx. 10 por pasada; un fallo de la IA no guarda nada y el
   cliente sigue elegible para la pasada siguiente.
-- **Google Business Profile**: con tipo `local`, `business_profile: not_available`
-  y una tarjeta que lo explica. Falta el acceso a la Business Profile Performance
-  API (se pide a Google; sin él no hay llamadas, búsquedas ni rutas de la ficha).
-  Google exige que quien lo pide gestione una ficha verificada desde hace más de
-  60 días: se pidió el 6 dic 2026 con la cuenta que gestiona Cigarral de
-  Caravantes, para el proyecto `agency-492805` (caso de Google 9-7495000042123,
-  revisión de 7–10 días laborables). Pasos tras la aprobación en
-  `tasks/current/2026-12-05-metricas-informes/solicitud-api-google-business.md`.
+- **Google Business Profile**: bloque «Ficha de Google Business» de la pestaña y
+  las 4 primeras métricas clave del tipo `local` (llamadas, cómo llegar, clics a la
+  web, vistas). Ver «Google Business Profile» abajo.
 - Fuera de la IA y del MCP (el detalle guardado de Search Console, como siempre).
   Query keys bajo `["client-seo", id, ...]`: guardar el cliente las invalida.
   Tests: `tests/test_client_metrics.py`, `tests/integration/test_client_metrics_integration.py`,
   `test_client_report_profile_schema.py`, `metrics-tab.test.tsx`, `lib/metrics.test.ts`,
   `tests/test_digest_kpis.py`, `tests/integration/test_monthly_drafts_integration.py`,
   `test_digest_kpi_snapshot_schema.py`, `digest-kpis-panel.test.tsx`.
+
+## Google Business Profile (fichas de Google, 10 dic 2026)
+- **Acceso**: Google aprobó la Business Profile API para el proyecto `agency-492805`
+  (caso 8-4477000041428, 10 dic 2026; la primera solicitud, 9-7495000042123, se
+  rechazó por poner una web que no era la de la ficha). 300 peticiones/min. APIs
+  activadas: My Business Account Management, My Business Business Information y
+  Business Profile Performance. Historia en
+  `tasks/current/2026-12-05-metricas-informes/solicitud-api-google-business.md`.
+- **Cuentas** (`gbp_connections`, migración `google_business_v1`): aparte de las de
+  Search Console, con `business.manage` + `openid email` (permiso SENSIBLE: sólo lo
+  piden las cuentas que gestionan fichas). Ajustes → «Google Business Profile»
+  (`components/settings/google-business-section.tsx`), sólo admins. Mismo redirect
+  `/api/gsc/callback`: el state firmado lleva el propósito `gbp` y `gsc.py` lo pasa a
+  `api/routes/gbp.handle_callback` (vuelve a `/settings?gbp=connected|error|cancelled`;
+  `reason=scope_denied` si se desmarca la casilla). Google sólo da este permiso con
+  escritura, pero el código SÓLO LEE (lo promete `/privacidad`).
+- **Desconectar** (`POST /api/gbp/connections/{id}/disconnect`, `purge_data`): borra
+  token y, con la casilla, `gbp_daily`/`gbp_keyword_monthly`/`gbp_location_sync` de las
+  fichas que se leían con ella. **No revoca si la misma cuenta sigue en Search Console**
+  (`revoke_skipped`), y Search Console tampoco si sigue en Google Business: Google
+  revoca el permiso entero de la cuenta y se caería la otra.
+- **Fichas del cliente** (`client_gbp_locations`, PK cliente + `locations/<id>`, hasta
+  10: un hotel y su restaurante): Ajustes del cliente → «Ficha de Google Business»
+  (`client-gbp-card.tsx`, `?tab=ajustes&foco=gbp`), escritura de `clients`, sugiere la
+  ficha con el mismo dominio registrable que la web. API `GET /api/clients/{id}/gbp`,
+  `/gbp/candidates` (las que ven las cuentas conectadas; caché 5 min), `POST
+  /gbp/locations`, `DELETE /gbp/locations/{id numérico}`. Fuera del Deshacer.
+- **Job `gbp`** (lock **25**, diario, `services/gbp_service.py`, httpx): por ficha
+  enlazada a un cliente activo, con la primera cuenta que la ve. Cifras diarias
+  (`fetchMultiDailyMetricsTimeSeries`, 11 métricas → `gbp_daily`): 486 días la primera
+  vez en tramos de 180, luego desde `last_data_date − 10`. Google manda los días aún
+  sin dato sin `value` (= 0): `last_data_date` = último día con alguna cifra y no se
+  guardan ceros detrás. Búsquedas (`searchkeywords/impressions/monthly`, un mes por
+  petición → `gbp_keyword_monthly`, cifra o `threshold` «menos de N»): cada mes cerrado
+  desde 16 meses atrás, a partir del día 5 del siguiente; el último sólo cuenta como
+  hecho si trae algo (`keywords_through`). Token rechazado → cuenta `reconnect_required`.
+  `POST /api/gbp/sync` (admin) toma el mismo lock.
+- **Retención** (cada pasada, `prune`): todo lo de fichas que ningún cliente activo
+  tiene enlazadas y búsquedas anteriores a `keyword_floor` (16 meses).
+- **Métricas** (`services/gbp_metrics.py`): `business_profile` de `summary` =
+  `not_linked` (tipo local sin fichas) | `not_synced` | `ok` (suma de las fichas
+  importadas: vistas Búsqueda/Maps, llamadas, cómo llegar, clics a la web, acciones =
+  las tres, opcionales mensajes/reservas/pedidos/menú, serie, desglose por ficha y las
+  búsquedas del último mes guardado hasta el final del periodo frente al anterior);
+  `None` sin fichas y sin tipo local. La ficha cuenta en `data_anchor`. `KEY_METRICS["local"]`
+  empieza por `gbp_calls`, `gbp_directions`, `gbp_website_clicks`, `gbp_impressions`:
+  sin ficha salen vacías y el resumen mensual se las salta; un mes sin cerrar en la
+  ficha → «Cifras provisionales».
+- **Fuera de la IA y del MCP**: `GbpDaily`, `GbpKeywordMonthly`, `gbp_service`,
+  `gbp_metrics`, `client_gbp` están en `_FORBIDDEN` (`tests/test_gsc_detail.py`). En
+  tests nunca sale a la red: fixture autouse `_no_real_gbp`; Google falso en
+  `tests/gbp_fake.FakeGbp`. Tests: `tests/test_gbp_service.py`,
+  `tests/integration/test_gbp_integration.py`, `test_google_business_schema.py`,
+  `client-gbp-card.test.tsx`, `metrics-tab.test.tsx`.
+- **Producción necesita** (una vez): añadir `business.manage` en «Acceso a los datos»
+  de la pantalla de consentimiento de `agency-492805` (sensible: puede pedir
+  verificación); conectar en Ajustes la cuenta que gestiona las fichas; enlazar cada
+  ficha en Ajustes del cliente.
 
 ## Informe mensual SEO local (Cigarral de Caravantes, 30 oct 2026)
 - **Qué es**: el informe HTML (con el PDF incrustado) + PDF de la plantilla
@@ -1779,4 +1832,4 @@ cd mcp-server && .venv/bin/python -m pytest -q
 
 ---
 
-*Actualizado: 6 Dic 2026*
+*Actualizado: 10 Dic 2026*

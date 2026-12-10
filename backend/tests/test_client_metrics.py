@@ -89,7 +89,27 @@ def test_marca_sin_terminos_y_sin_fuente_son_nulos_no_ceros():
     assert by_key["brand_clicks"]["value"] is None
     assert by_key["sessions"]["value"] is None and by_key["sessions"]["change"] is None
     # La marca sólo tiene periodo actual.
-    assert cm.key_metrics("local", _blocks())[3]["previous"] is None
+    assert {m["key"]: m for m in cm.key_metrics("local", _blocks())}["brand_clicks"]["previous"] is None
+
+
+def test_metricas_de_la_ficha_de_google_en_el_tipo_local():
+    blocks = _blocks()
+    blocks["business_profile"] = {
+        "status": "ok",
+        "current": {"calls": 12, "directions": 30, "website_clicks": 20, "impressions": 900},
+        "previous": {"calls": 6, "directions": 30, "website_clicks": 25, "impressions": 1000},
+        "year_ago": None,
+    }
+    by_key = {m["key"]: m for m in cm.key_metrics("local", blocks)}
+    assert cm.KEY_METRICS["local"][:4] == ["gbp_calls", "gbp_directions", "gbp_website_clicks", "gbp_impressions"]
+    assert (by_key["gbp_calls"]["value"], by_key["gbp_calls"]["change"]) == (12, 100.0)
+    assert by_key["gbp_website_clicks"]["change"] == -20.0
+    assert by_key["gbp_impressions"]["year_change"] is None
+    # Sin ficha enlazada (o sin importar todavía): vacías, nunca cero.
+    for business in (None, {"status": "not_linked"}, {"status": "not_synced"}):
+        blocks["business_profile"] = business
+        by_key = {m["key"]: m for m in cm.key_metrics("local", blocks)}
+        assert by_key["gbp_calls"]["value"] is None and by_key["gbp_calls"]["change"] is None
 
 
 def test_by_range_separa_los_dos_rangos_de_ga4():

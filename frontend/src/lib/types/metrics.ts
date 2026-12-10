@@ -20,7 +20,7 @@ export interface MetricsPeriod {
 export interface KeyMetric {
   key: string
   label: string
-  source: "search" | "analytics" | "leads" | "brand"
+  source: "search" | "analytics" | "leads" | "brand" | "business"
   unit: "number" | "percent" | "position"
   lower_is_better: boolean
   value: number | null
@@ -107,8 +107,56 @@ export interface ClientMetricsSummary {
   key_metrics: KeyMetric[]
   search: MetricsSearchBlock
   analytics: MetricsAnalyticsBlock
-  business_profile: { status: "not_available" } | null
+  business_profile: MetricsBusinessBlock | null
 }
+
+export interface BusinessTotals {
+  impressions: number
+  impressions_search: number
+  impressions_maps: number
+  impressions_mobile: number
+  calls: number
+  directions: number
+  website_clicks: number
+  conversations: number
+  bookings: number
+  food_orders: number
+  food_menu_clicks: number
+  actions: number
+}
+
+export interface BusinessLocationMeta {
+  location_name: string
+  title: string | null
+  address: string | null
+  error_code: string | null
+}
+
+export interface BusinessKeywordRow {
+  keyword: string
+  impressions: number | null
+  /** Google sólo dice «menos de N» cuando la cifra es pequeña. */
+  threshold: number | null
+  previous: number | null
+}
+
+/** Ficha de Google Business (`services/gbp_metrics.py`). */
+export type MetricsBusinessBlock =
+  | { status: "not_linked" }
+  | { status: "not_synced"; locations: BusinessLocationMeta[] }
+  | {
+      status: "ok"
+      locations: BusinessLocationMeta[]
+      pending_locations: number
+      last_data_date: string | null
+      complete: boolean
+      current: BusinessTotals
+      previous: BusinessTotals | null
+      year_ago: BusinessTotals | null
+      series: { date: string; impressions: number; actions: number; calls: number; directions: number; website_clicks: number }[]
+      by_location: { location_name: string; title: string | null; impressions: number; actions: number }[]
+      keywords: { month: string; total: number; rows: BusinessKeywordRow[]; has_previous: boolean } | null
+    }
 
 export interface ClientMetricsLive {
   status: "ok"

@@ -710,7 +710,7 @@ export default function ClientDetailPage() {
       )}
 
       {activeTab === "metricas" && (
-        <MetricsTab client={client} onOpenSettings={() => setSearchParams({ tab: "ajustes", foco: "informe" }, { replace: true })} />
+        <MetricsTab client={client} onOpenSettings={(foco = "informe") => setSearchParams({ tab: "ajustes", foco }, { replace: true })} />
       )}
 
       {/* Tab: Control SEO (Search Console por consulta y página) */}
