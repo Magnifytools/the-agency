@@ -12,7 +12,8 @@ import {
   useSensor,
   useSensors,
 } from "@dnd-kit/core"
-import type { Task } from "@/lib/types"
+import type { RoadmapItem, Task } from "@/lib/types"
+import { WeekRoadmapStrip } from "./week-roadmap-strip"
 import { Button } from "@/components/ui/button"
 import { ChevronLeft, ChevronRight, ChevronDown, Pencil, Eye, Clock, Repeat } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -27,6 +28,8 @@ interface Props {
   canWrite?: boolean
   /** Aviso bajo "Sin planificar" cuando la lista viene recortada. */
   unscheduledNote?: string
+  /** Iniciativas e hitos de los proyectos que tocan la semana (hoja de ruta). */
+  roadmap?: RoadmapItem[]
 }
 
 const DAY_NAMES = ["Lun", "Mar", "Mié", "Jue", "Vie"]
@@ -233,7 +236,7 @@ function TaskCardOverlay({ task }: { task: Task }) {
 }
 
 // ─── Main Component ───────────────────────────────────────────
-export function WeeklyPlannerView({ tasks, weekOffset, onWeekOffsetChange, onScheduleChange, onOpenEdit, canWrite = true, unscheduledNote }: Props) {
+export function WeeklyPlannerView({ tasks, weekOffset, onWeekOffsetChange, onScheduleChange, onOpenEdit, canWrite = true, unscheduledNote, roadmap = [] }: Props) {
   const [activeTask, setActiveTask] = useState<Task | null>(null)
   const [isMobile, setIsMobile] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 639px)").matches)
   const [openDays, setOpenDays] = useState<Set<string>>(new Set())
@@ -342,6 +345,8 @@ export function WeeklyPlannerView({ tasks, weekOffset, onWeekOffsetChange, onSch
           <ChevronRight className="w-4 h-4" />
         </Button>
       </div>
+
+      <WeekRoadmapStrip items={roadmap} monday={dates[0]} compact={isMobile} />
 
       <DndContext
         sensors={canWrite ? sensors : []}

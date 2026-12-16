@@ -32,6 +32,8 @@ ENGINE_V1 = {("clients", "engine_client_id"), ("clients", "engine_url")}
 LATER = {("clients", "report_profile")}
 # Tablas nuevas de pasos posteriores (no tocan clients ni projects).
 LATER_TABLES = {("digest_kpi_snapshots", c) for c in ("digest_id", "site_url", "payload", "computed_at")}
+# Hoja de ruta (project_phase_roadmap_v1): columnas nuevas en project_phases.
+LATER_TABLES |= {("project_phases", c) for c in ("color", "owner_id", "show_in_week")}
 
 
 async def reset(engine):

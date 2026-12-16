@@ -534,6 +534,45 @@ admin_users, admin_settings
 - Acciones secundarias de una fila: `components/ui/action-menu.tsx` (menú
   "Más", fijo para que no lo recorte la tabla).
 
+## Hoja de ruta del proyecto: iniciativas e hitos (16 dic 2026)
+- **Qué es**: en la ficha del proyecto (pestaña Tareas, arriba) la tarjeta
+  "Hoja de ruta" (`components/projects/project-roadmap.tsx`). Son las fases de
+  siempre (`project_phases`): **iniciativa** = `phase_type` standard (inicio-fin,
+  barra) e **hito** = `milestone` (un solo día, rombo; el servidor iguala inicio y
+  fin). Las fases de plantillas salen igual.
+- **Personalizar** (migración `project_phase_roadmap_v1`): `color` (paleta
+  cerrada de 9, `ck_project_phases_color`; NULL = color por estado; gemelos en
+  `schemas/project.py` y `lib/roadmap.ts`), `owner_id` (responsable; FK con
+  `ON DELETE SET NULL`) y `show_in_week` (DEFAULT true). Formulario único
+  `phase-dialog.tsx`: tipo, nombre, fechas con atajos de duración, color,
+  responsable; "Más opciones": Semana, estado y notas. Sin permiso de escritura
+  en proyectos se abre en sólo lectura.
+- **Gantt editable** (`roadmap-timeline.tsx`): arrastrar la barra mueve las dos
+  fechas, los bordes cambian inicio o fin (nunca se cruzan), clic = editar.
+  Guarda con `PUT /api/projects/phases/{id}`, que ahora valida fin ≥ inicio con
+  los valores finales ANTES de tocar la fila. Reabrir (estado ≠ completada)
+  borra `completed_at`. El Gantt de "Trabajo del proyecto" usa el color de la
+  fase y la Planificada de cada tarea (`scheduled_date ?? start_date`).
+- **Tareas con la iniciativa**: `POST /api/projects/{id}/phases` admite
+  `task_titles` (≤ 50) y `distribute_tasks` (true por defecto). Se crean con
+  `create_task` (mismas validaciones; pide escritura en `tasks` ANTES de crear
+  nada; todo o nada), responsable = el de la iniciativa o, sin él, el del
+  proyecto. **Reparto** (`services/project_roadmap.py`, gemelo `lib/roadmap.ts`
+  con los mismos casos): días laborables de la iniciativa desde hoy (nunca en el
+  pasado; sin festivos del responsable), uniforme, la primera el primer día. Con
+  fecha de hoy pasan a En curso como cualquier Planificada. Si la iniciativa ya
+  terminó, 422. Después: `POST /api/projects/phases/{id}/distribute`
+  (`include_scheduled` false = sólo las abiertas sin día; nunca hechas, en espera,
+  retiradas ni plantillas recurrentes; botón "Repartir" del formulario).
+- **Semana de Tareas**: `GET /api/projects/phases/calendar?date_from&date_to`
+  (≤ 92 días, lectura de `projects`): fases con fecha de fin y `show_in_week` de
+  proyectos en planificación, activos o pausados que tocan el tramo, con
+  cliente, responsable y tareas abiertas/total. `week-roadmap-strip.tsx` las
+  pinta sobre los 5 días (barras con ‹ › si siguen antes o después; hitos en su
+  día; en móvil, lista); cada una enlaza al proyecto. Plegable, recordado en
+  `localStorage` (`agency.week.roadmap.hidden`). Es de todo el equipo: no se
+  filtra por persona.
+
 ## Glosario de la interfaz
 - **Anotar** (capturar) y **Por aclarar** (la lista; ruta `/inbox`).
 - **Cierre del día** (`/dailys`) frente a **resumen** (lo que recibe el cliente).

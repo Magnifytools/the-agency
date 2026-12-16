@@ -99,6 +99,9 @@ import type {
   ProjectTemplate,
   ProjectTemplateDetail,
   ProjectPhase,
+  PhaseCreateInput,
+  PhaseUpdateInput,
+  RoadmapItem,
   Communication,
   CommunicationCreate,
   Insight,
@@ -623,11 +626,17 @@ export const projectsApi = {
   monthlyCycle: (id: number, month?: string) =>
     api.get<ProjectMonthlyCycle>(`/projects/${id}/monthly-cycle`, { params: { month } }).then((r) => r.data),
   burndown: (id: number) => api.get(`/projects/${id}/burndown`).then((r) => r.data),
-  createPhase: (project_id: number, data: { name: string; order_index: number; start_date?: string; due_date?: string }) =>
+  createPhase: (project_id: number, data: PhaseCreateInput) =>
     api.post<ProjectPhase>(`/projects/${project_id}/phases`, data).then((r) => r.data),
-  updatePhase: (phase_id: number, data: { name?: string; status?: string }) =>
+  updatePhase: (phase_id: number, data: PhaseUpdateInput) =>
     api.put<ProjectPhase>(`/projects/phases/${phase_id}`, data).then((r) => r.data),
   deletePhase: (phase_id: number) => api.delete(`/projects/phases/${phase_id}`).then((r) => r.data),
+  distributePhase: (phase_id: number, include_scheduled = false) =>
+    api.post<{ phase_id: number; scheduled: number; first_day: string | null; last_day: string | null }>(
+      `/projects/phases/${phase_id}/distribute`, { include_scheduled },
+    ).then((r) => r.data),
+  roadmap: (date_from: string, date_to: string) =>
+    api.get<RoadmapItem[]>("/projects/phases/calendar", { params: { date_from, date_to } }).then((r) => r.data),
 }
 
 // Communications

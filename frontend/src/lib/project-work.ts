@@ -25,6 +25,11 @@ export interface ProjectTaskGroup {
     phase_type: string
     start_date: string | null
     due_date: string | null
+    description?: string | null
+    color?: string | null
+    owner_id?: number | null
+    owner_name?: string | null
+    show_in_week?: boolean
   }
   tasks: ProjectTaskItem[]
 }

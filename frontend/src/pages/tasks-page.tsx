@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import { useSearchParams } from "react-router-dom"
 import { useQuery, useMutation, useQueryClient, useInfiniteQuery } from "@tanstack/react-query"
-import { tasksApi, clientsApi, categoriesApi, usersApi } from "@/lib/api"
+import { tasksApi, clientsApi, categoriesApi, usersApi, projectsApi } from "@/lib/api"
 import type { Task, TaskAgendaSection, TaskCreate, TaskStatus } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { usePagination } from "@/hooks/use-pagination"
@@ -209,6 +209,15 @@ export default function TasksPage() {
     assigned_to: filterAssigned ? Number(filterAssigned) : undefined,
     search: searchQuery || undefined,
   }
+  // Hoja de ruta en la Semana: iniciativas e hitos de todos los proyectos vivos.
+  const roadmapMonday = weekParam(weekOffset, businessToday)
+  const roadmapQuery = useQuery({
+    queryKey: ["projects", "roadmap", roadmapMonday],
+    queryFn: () => projectsApi.roadmap(roadmapMonday, addCivilDays(roadmapMonday, 4)),
+    enabled: view === "weekly" && (hasPermission?.("projects") ?? false),
+    staleTime: 60_000,
+  })
+
   const { data: tasksData, isLoading, isError: isTasksError, refetch: refetchTasks } = useQuery({
     queryKey: tasksQueryKey,
     queryFn: () =>
@@ -951,6 +960,7 @@ export default function TasksPage() {
 
       {!isLoading && !isTasksError && view === "weekly" && (
         <WeeklyPlannerView
+          roadmap={roadmapQuery.data ?? []}
           tasks={weekTasks}
           weekOffset={weekOffset}
           onWeekOffsetChange={setWeekOffset}

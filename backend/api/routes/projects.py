@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload, noload, with_loader_criteria
 
 from backend.db.database import get_db
-from backend.db.models import Project, ProjectPhase, ProjectTemplateDB, Task, TaskStatus, PhaseStatus, ProjectStatus, TimeEntry, User
+from backend.db.models import Project, ProjectPhase, ProjectTemplateDB, Task, TaskStatus, PhaseStatus, PhaseType, ProjectStatus, TimeEntry, User
 from backend.schemas.project import (
     ProjectCreate,
     ProjectExtract,
@@ -21,6 +21,9 @@ from backend.schemas.project import (
     ProjectPhaseCreate,
     ProjectPhaseUpdate,
     ProjectPhaseResponse,
+    PhaseDistributeRequest,
+    PhaseDistributeResponse,
+    RoadmapItemResponse,
     PROJECT_TEMPLATES,
     TemplateCreate,
     TemplateUpdate,
@@ -45,6 +48,7 @@ from backend.services.domain_writes import create_project as create_project_writ
 from backend.services.temporal import as_utc_instant, business_today, business_zone, utc_now_naive
 from backend.services.time_entry_dates import time_entry_civil_period
 from backend.services.project_cycles import collect_project_monthly_cycle
+from backend.services.project_roadmap import as_day, distribute_phase_tasks, phase_response, plannable_days, spread_days
 from backend.services.dashboard_access import has_module_read
 from backend.services.project_lifecycle import (
     close_project as close_project_lifecycle,
@@ -209,22 +213,7 @@ def _build_project_response(
         client_name=project.client.name if project.client else None,
         owner_id=project.owner_id,
         owner_name=project.owner.full_name if project.owner else None,
-        phases=[
-            ProjectPhaseResponse(
-                id=ph.id,
-                name=ph.name,
-                description=ph.description,
-                order_index=ph.order_index,
-                start_date=ph.start_date,
-                due_date=ph.due_date,
-                completed_at=ph.completed_at,
-                status=ph.status.value,
-                project_id=ph.project_id,
-                created_at=ph.created_at,
-                updated_at=ph.updated_at,
-            )
-            for ph in (project.phases or [])
-        ],
+        phases=[phase_response(ph) for ph in (project.phases or [])],
         task_count=task_count,
         completed_task_count=completed_count,
         hours_used=hours_used if can_read_hours else None,
@@ -1015,44 +1004,162 @@ async def delete_project(
 
 
 # --- Phase endpoints ---
+# Iniciativas e hitos (hoja de ruta). Ver ``services/project_roadmap.py``.
+
+async def _load_phase(db: AsyncSession, phase_id: int, *, lock: bool = False) -> ProjectPhase:
+    query = select(ProjectPhase).where(ProjectPhase.id == phase_id).execution_options(populate_existing=True)
+    if lock:
+        query = query.with_for_update(of=ProjectPhase)
+    phase = (await db.execute(query)).scalar_one_or_none()
+    if not phase:
+        raise HTTPException(status_code=404, detail="Phase not found")
+    return phase
+
+
+async def _phase_with_owner(db: AsyncSession, phase_id: int) -> ProjectPhase:
+    return (await db.execute(
+        select(ProjectPhase).where(ProjectPhase.id == phase_id)
+        .options(selectinload(ProjectPhase.owner))
+        .execution_options(populate_existing=True)
+    )).scalar_one()
+
+
+@router.get("/phases/calendar", response_model=list[RoadmapItemResponse])
+async def roadmap_calendar(
+    date_from: date = Query(...),
+    date_to: date = Query(...),
+    db: AsyncSession = Depends(get_db),
+    _user=Depends(require_module("projects")),
+):
+    """Iniciativas e hitos de todos los proyectos vivos que tocan el tramo
+    (para la Semana de Tareas). Sólo los que tienen fechas y ``show_in_week``."""
+    if date_to < date_from:
+        raise HTTPException(422, "El final del tramo va antes del inicio")
+    if (date_to - date_from).days > 92:
+        raise HTTPException(422, "Pide como mucho tres meses")
+    starts = func.coalesce(ProjectPhase.start_date, ProjectPhase.due_date)
+    rows = (await db.execute(
+        select(ProjectPhase, Project)
+        .join(Project, Project.id == ProjectPhase.project_id)
+        .where(
+            ProjectPhase.show_in_week.is_(True),
+            ProjectPhase.due_date.isnot(None),
+            cast(starts, Date) <= date_to,
+            cast(ProjectPhase.due_date, Date) >= date_from,
+            Project.status.in_([ProjectStatus.planning, ProjectStatus.active, ProjectStatus.on_hold]),
+        )
+        .options(noload(ProjectPhase.tasks), noload(ProjectPhase.project), selectinload(ProjectPhase.owner),
+                 noload(Project.tasks), noload(Project.phases), selectinload(Project.client), noload(Project.owner))
+        .order_by(cast(starts, Date), ProjectPhase.project_id, ProjectPhase.order_index, ProjectPhase.id)
+    )).all()
+    phase_ids = [phase.id for phase, _ in rows]
+    counts: dict[int, tuple[int, int]] = {}
+    if phase_ids:
+        for row in (await db.execute(
+            select(
+                Task.phase_id,
+                func.count().label("total"),
+                func.count().filter(Task.status != TaskStatus.completed).label("open"),
+            )
+            .where(Task.phase_id.in_(phase_ids), Task.retired_at.is_(None), Task.is_recurring.is_(False))
+            .group_by(Task.phase_id)
+        )).all():
+            counts[row.phase_id] = (int(row.open), int(row.total))
+    items = []
+    for phase, project in rows:
+        open_tasks, total = counts.get(phase.id, (0, 0))
+        due = as_day(phase.due_date)
+        items.append(RoadmapItemResponse(
+            id=phase.id,
+            name=phase.name,
+            phase_type=phase.phase_type.value if phase.phase_type else "standard",
+            status=phase.status.value,
+            color=phase.color,
+            start_date=as_day(phase.start_date or phase.due_date),
+            due_date=due,
+            project_id=project.id,
+            project_name=project.name,
+            client_id=project.client_id,
+            client_name=project.client.name if project.client else None,
+            owner_id=phase.owner_id,
+            owner_name=phase.owner.full_name if phase.owner else None,
+            open_tasks=open_tasks,
+            total_tasks=total,
+        ))
+    return items
+
 
 @router.post("/{project_id}/phases", response_model=ProjectPhaseResponse, status_code=status.HTTP_201_CREATED)
 async def create_phase(
     project_id: int,
     body: ProjectPhaseCreate,
     db: AsyncSession = Depends(get_db),
-    _user=Depends(require_module("projects", write=True)),
+    current_user: User = Depends(require_module("projects", write=True)),
 ):
-    result = await db.execute(select(Project).where(Project.id == project_id))
-    project = result.scalar_one_or_none()
+    """Crea una iniciativa o hito y, si se piden, sus tareas (repartidas por
+    los días laborables que dura). Todo o nada, en una transacción."""
+    # Sólo las columnas: sin cargar (ni vaciar) las relaciones del proyecto.
+    project = (await db.execute(
+        select(Project.id, Project.client_id, Project.owner_id).where(Project.id == project_id)
+    )).one_or_none()
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
+    await validate_project_owner(db, body.owner_id)
+    if body.task_titles and body.distribute_tasks and body.due_date is None:
+        raise HTTPException(422, "Pon fecha de fin para repartir las tareas")
 
+    if body.task_titles:
+        # Antes de escribir nada: crear tareas pide escritura en tareas.
+        await require_current_write(db, current_user, {"tasks"})
+
+    order_index = body.order_index
+    if order_index is None:
+        order_index = (await db.scalar(
+            select(func.coalesce(func.max(ProjectPhase.order_index) + 1, 0)).where(ProjectPhase.project_id == project_id)
+        )) or 0
     phase = ProjectPhase(
         name=body.name,
         description=body.description,
-        order_index=body.order_index,
+        order_index=order_index,
+        phase_type=PhaseType(body.phase_type),
         start_date=body.start_date,
         due_date=body.due_date,
+        color=body.color,
+        owner_id=body.owner_id,
+        show_in_week=body.show_in_week,
         project_id=project_id,
     )
-    db.add(phase)
-    await db.commit()
-    await safe_refresh(db, phase, log_context="projects")
+    days: list[date] = []
+    if body.task_titles and body.distribute_tasks:
+        owner = await db.get(User, body.owner_id) if body.owner_id else None
+        days = spread_days(await plannable_days(db, phase, owner), len(body.task_titles))
 
-    return ProjectPhaseResponse(
-        id=phase.id,
-        name=phase.name,
-        description=phase.description,
-        order_index=phase.order_index,
-        start_date=phase.start_date,
-        due_date=phase.due_date,
-        completed_at=phase.completed_at,
-        status=phase.status.value,
-        project_id=phase.project_id,
-        created_at=phase.created_at,
-        updated_at=phase.updated_at,
-    )
+    created = scheduled = 0
+    try:
+        db.add(phase)
+        await db.flush()
+        for index, title in enumerate(body.task_titles):
+            data = {
+                "title": title,
+                "project_id": project_id,
+                "phase_id": phase.id,
+                "client_id": project.client_id,
+                "assigned_to": body.owner_id if body.owner_id is not None else project.owner_id,
+            }
+            if days:
+                data["scheduled_date"] = days[index]
+                scheduled += 1
+            await create_task_write(db, data, actor=current_user)
+            created += 1
+    except Exception:
+        await db.rollback()
+        raise
+
+    await db.commit()
+    log_audit(current_user.id, "create", "project_phase", phase.id,
+              details=f"project={project_id} type={body.phase_type} tasks={created}")
+    return phase_response(await _phase_with_owner(db, phase.id),
+                          tasks_created=created, tasks_scheduled=scheduled)
 
 
 @router.put("/phases/{phase_id}", response_model=ProjectPhaseResponse)
@@ -1062,18 +1169,37 @@ async def update_phase(
     db: AsyncSession = Depends(get_db),
     _user=Depends(require_module("projects", write=True)),
 ):
-    result = await db.execute(select(ProjectPhase).where(ProjectPhase.id == phase_id))
-    phase = result.scalar_one_or_none()
-    if not phase:
-        raise HTTPException(status_code=404, detail="Phase not found")
+    phase = await _load_phase(db, phase_id, lock=True)
 
     was_completed_before = phase.completed_at is not None
     update_data = body.model_dump(exclude_unset=True)
+    if "owner_id" in update_data:
+        await validate_project_owner(db, update_data["owner_id"])
+    for field in ("name", "phase_type", "show_in_week"):
+        if field in update_data and update_data[field] is None:
+            raise HTTPException(422, f"El campo {field} no puede quedar vacío")
+    # Fechas finales antes de tocar nada (un 422 no deja la fase a medias).
+    new_type = PhaseType(update_data["phase_type"]) if "phase_type" in update_data else phase.phase_type
+    new_start = update_data.get("start_date", phase.start_date)
+    new_due = update_data.get("due_date", phase.due_date)
+    if new_type == PhaseType.milestone:
+        # Un hito es un solo día: si llega sólo una fecha, manda la que cambia.
+        day = update_data.get("due_date") or update_data.get("start_date") or new_due or new_start
+        new_start = new_due = day
+    if new_start and new_due and as_day(new_due) < as_day(new_start):
+        raise HTTPException(422, "La fecha de fin no puede ser anterior a la de inicio")
+    update_data.pop("start_date", None)
+    update_data.pop("due_date", None)
+    phase.start_date, phase.due_date = new_start, new_due
     for field, value in update_data.items():
         if field == "status" and value:
             value = PhaseStatus(value)
             if value == PhaseStatus.completed and not phase.completed_at:
                 phase.completed_at = datetime.now(timezone.utc).replace(tzinfo=None)
+            elif value != PhaseStatus.completed:
+                phase.completed_at = None
+        if field == "phase_type":
+            value = PhaseType(value)
         setattr(phase, field, value)
 
     await db.commit()
@@ -1115,19 +1241,27 @@ async def update_phase(
             logger.debug("Phase completion notification failed (never break phase update): %s", e)
             pass  # Notification failure should never break phase update
 
-    return ProjectPhaseResponse(
-        id=phase.id,
-        name=phase.name,
-        description=phase.description,
-        order_index=phase.order_index,
-        start_date=phase.start_date,
-        due_date=phase.due_date,
-        completed_at=phase.completed_at,
-        status=phase.status.value,
-        project_id=phase.project_id,
-        created_at=phase.created_at,
-        updated_at=phase.updated_at,
+    return phase_response(await _phase_with_owner(db, phase_id))
+
+
+@router.post("/phases/{phase_id}/distribute", response_model=PhaseDistributeResponse)
+async def distribute_phase(
+    phase_id: int,
+    body: PhaseDistributeRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_module("projects", write=True)),
+):
+    """Reparte las tareas abiertas de la iniciativa por sus días laborables
+    que quedan (desde hoy). Cambia el día planificado: pide escritura en tareas."""
+    phase = await _load_phase(db, phase_id, lock=True)
+    if phase.phase_type == PhaseType.milestone:
+        raise HTTPException(422, "Un hito es un solo día: sus tareas no se reparten")
+    count, first, last = await distribute_phase_tasks(
+        db, phase, actor=current_user, include_scheduled=body.include_scheduled,
     )
+    await db.commit()
+    log_audit(current_user.id, "distribute", "project_phase", phase_id, details=f"tasks={count}")
+    return PhaseDistributeResponse(phase_id=phase_id, scheduled=count, first_day=first, last_day=last)
 
 
 @router.delete("/phases/{phase_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -1202,6 +1336,11 @@ async def get_project_tasks(
                 "phase_type": phase.phase_type.value if phase.phase_type else "standard",
                 "start_date": phase.start_date,
                 "due_date": phase.due_date,
+                "description": phase.description,
+                "color": phase.color,
+                "owner_id": phase.owner_id,
+                "owner_name": phase.owner.full_name if phase.__dict__.get("owner") is not None else None,
+                "show_in_week": phase.show_in_week if phase.show_in_week is not None else True,
             },
             "tasks": tasks_by_phase.get(phase.id, []),
         })
