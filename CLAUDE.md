@@ -550,7 +550,13 @@ admin_users, admin_settings
 - **Gantt editable** (`roadmap-timeline.tsx`): arrastrar la barra mueve las dos
   fechas, los bordes cambian inicio o fin (nunca se cruzan), clic = editar.
   Guarda con `PUT /api/projects/phases/{id}`, que ahora valida fin ≥ inicio con
-  los valores finales ANTES de tocar la fila. Reabrir (estado ≠ completada)
+  los valores finales ANTES de tocar la fila. **Las tareas van con ella**
+  (`move_tasks`, true por defecto; pide escritura en `tasks`; el formulario lo
+  ofrece al cambiar fechas): las abiertas planificadas de hoy en adelante se
+  mueven los mismos días si se mueve entera (a laborable: hacia delante o atrás
+  según el sentido) y, si se estira o acorta, las que quedan fuera entran por el
+  borde más cercano (`shift_phase_tasks`). Nunca a un día pasado; las pasadas y
+  las sin día no se tocan. En un hito sólo se desplazan. No toca fechas límite. Reabrir (estado ≠ completada)
   borra `completed_at`. El Gantt de "Trabajo del proyecto" usa el color de la
   fase y la Planificada de cada tarea (`scheduled_date ?? start_date`).
 - **Tareas con la iniciativa**: `POST /api/projects/{id}/phases` admite
@@ -559,7 +565,11 @@ admin_users, admin_settings
   nada; todo o nada), responsable = el de la iniciativa o, sin él, el del
   proyecto. **Reparto** (`services/project_roadmap.py`, gemelo `lib/roadmap.ts`
   con los mismos casos): días laborables de la iniciativa desde hoy (nunca en el
-  pasado; sin festivos del responsable), uniforme, la primera el primer día. Con
+  pasado; sin festivos de quien recibe las tareas: el responsable de la
+  iniciativa o, sin él, el del proyecto), uniforme, la primera el primer día.
+  El formulario enseña el reparto exacto con
+  `GET /api/projects/{id}/phases/spread-preview` (mismo cálculo, sin escribir;
+  la estimación local sin festivos sólo mientras llega). Con
   fecha de hoy pasan a En curso como cualquier Planificada. Si la iniciativa ya
   terminó, 422. Después: `POST /api/projects/phases/{id}/distribute`
   (`include_scheduled` false = sólo las abiertas sin día; nunca hechas, en espera,
@@ -570,8 +580,9 @@ admin_users, admin_settings
   cliente, responsable y tareas abiertas/total. `week-roadmap-strip.tsx` las
   pinta sobre los 5 días (barras con ‹ › si siguen antes o después; hitos en su
   día; en móvil, lista); cada una enlaza al proyecto. Plegable, recordado en
-  `localStorage` (`agency.week.roadmap.hidden`). Es de todo el equipo: no se
-  filtra por persona.
+  `localStorage` (`agency.week.roadmap.hidden`). Sigue el filtro de persona de
+  Tareas (`assigned_to`): las que lleva (responsable de la iniciativa o, sin él,
+  del proyecto) o donde tiene una tarea abierta. Sin persona, todo el equipo.
 
 ## Glosario de la interfaz
 - **Anotar** (capturar) y **Por aclarar** (la lista; ruta `/inbox`).

@@ -635,8 +635,18 @@ export const projectsApi = {
     api.post<{ phase_id: number; scheduled: number; first_day: string | null; last_day: string | null }>(
       `/projects/phases/${phase_id}/distribute`, { include_scheduled },
     ).then((r) => r.data),
-  roadmap: (date_from: string, date_to: string) =>
-    api.get<RoadmapItem[]>("/projects/phases/calendar", { params: { date_from, date_to } }).then((r) => r.data),
+  roadmap: (date_from: string, date_to: string, assigned_to?: number | null) =>
+    api.get<RoadmapItem[]>("/projects/phases/calendar", {
+      params: { date_from, date_to, ...(assigned_to ? { assigned_to } : {}) },
+    }).then((r) => r.data),
+  spreadPreview: (project_id: number, params: { count: number; due_date: string; start_date?: string | null; owner_id?: number | null }) =>
+    api.get<{ days: string[]; problem: string | null }>(`/projects/${project_id}/phases/spread-preview`, {
+      params: {
+        count: params.count, due_date: params.due_date,
+        ...(params.start_date ? { start_date: params.start_date } : {}),
+        ...(params.owner_id ? { owner_id: params.owner_id } : {}),
+      },
+    }).then((r) => r.data),
 }
 
 // Communications

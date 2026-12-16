@@ -24,6 +24,8 @@ from backend.schemas.project import (
     PhaseDistributeRequest,
     PhaseDistributeResponse,
     RoadmapItemResponse,
+    SpreadPreviewResponse,
+    MAX_PHASE_TASKS,
     PROJECT_TEMPLATES,
     TemplateCreate,
     TemplateUpdate,
@@ -48,7 +50,10 @@ from backend.services.domain_writes import create_project as create_project_writ
 from backend.services.temporal import as_utc_instant, business_today, business_zone, utc_now_naive
 from backend.services.time_entry_dates import time_entry_civil_period
 from backend.services.project_cycles import collect_project_monthly_cycle
-from backend.services.project_roadmap import as_day, distribute_phase_tasks, phase_response, plannable_days, spread_days
+from backend.services.project_roadmap import (
+    as_day, distribute_phase_tasks, phase_response, plannable_days, plannable_days_between, roadmap_owner,
+    shift_phase_tasks, spread_days,
+)
 from backend.services.dashboard_access import has_module_read
 from backend.services.project_lifecycle import (
     close_project as close_project_lifecycle,
@@ -1028,11 +1033,16 @@ async def _phase_with_owner(db: AsyncSession, phase_id: int) -> ProjectPhase:
 async def roadmap_calendar(
     date_from: date = Query(...),
     date_to: date = Query(...),
+    assigned_to: Optional[int] = Query(None, description="Sólo lo de esta persona"),
     db: AsyncSession = Depends(get_db),
     _user=Depends(require_module("projects")),
 ):
     """Iniciativas e hitos de todos los proyectos vivos que tocan el tramo
-    (para la Semana de Tareas). Sólo los que tienen fechas y ``show_in_week``."""
+    (para la Semana de Tareas). Sólo los que tienen fechas y ``show_in_week``.
+
+    Con ``assigned_to`` (el filtro de persona de Tareas): las que lleva esa
+    persona (responsable de la iniciativa o, sin él, del proyecto) o en las que
+    tiene alguna tarea abierta."""
     if date_to < date_from:
         raise HTTPException(422, "El final del tramo va antes del inicio")
     if (date_to - date_from).days > 92:
@@ -1047,6 +1057,16 @@ async def roadmap_calendar(
             cast(starts, Date) <= date_to,
             cast(ProjectPhase.due_date, Date) >= date_from,
             Project.status.in_([ProjectStatus.planning, ProjectStatus.active, ProjectStatus.on_hold]),
+            *([or_(
+                ProjectPhase.owner_id == assigned_to,
+                and_(ProjectPhase.owner_id.is_(None), Project.owner_id == assigned_to),
+                select(Task.id).where(
+                    Task.phase_id == ProjectPhase.id,
+                    Task.assigned_to == assigned_to,
+                    Task.retired_at.is_(None),
+                    Task.status != TaskStatus.completed,
+                ).exists(),
+            )] if assigned_to is not None else []),
         )
         .options(noload(ProjectPhase.tasks), noload(ProjectPhase.project), selectinload(ProjectPhase.owner),
                  noload(Project.tasks), noload(Project.phases), selectinload(Project.client), noload(Project.owner))
@@ -1131,7 +1151,7 @@ async def create_phase(
     )
     days: list[date] = []
     if body.task_titles and body.distribute_tasks:
-        owner = await db.get(User, body.owner_id) if body.owner_id else None
+        owner = await roadmap_owner(db, body.owner_id, project_id)
         days = spread_days(await plannable_days(db, phase, owner), len(body.task_titles))
 
     created = scheduled = 0
@@ -1167,12 +1187,15 @@ async def update_phase(
     phase_id: int,
     body: ProjectPhaseUpdate,
     db: AsyncSession = Depends(get_db),
-    _user=Depends(require_module("projects", write=True)),
+    current_user: User = Depends(require_module("projects", write=True)),
 ):
     phase = await _load_phase(db, phase_id, lock=True)
 
     was_completed_before = phase.completed_at is not None
     update_data = body.model_dump(exclude_unset=True)
+    move_tasks = update_data.pop("move_tasks", True)
+    old_start = as_day(phase.start_date) if phase.start_date else None
+    old_due = as_day(phase.due_date) if phase.due_date else None
     if "owner_id" in update_data:
         await validate_project_owner(db, update_data["owner_id"])
     for field in ("name", "phase_type", "show_in_week"):
@@ -1201,6 +1224,16 @@ async def update_phase(
         if field == "phase_type":
             value = PhaseType(value)
         setattr(phase, field, value)
+
+    moved = 0
+    dates_changed = (
+        (as_day(phase.start_date) if phase.start_date else None, as_day(phase.due_date) if phase.due_date else None)
+        != (old_start, old_due)
+    )
+    if move_tasks and dates_changed:
+        # Mover tareas cambia su día planificado: pide escritura en tareas.
+        await require_current_write(db, current_user, {"tasks"})
+        moved = await shift_phase_tasks(db, phase, old_start=old_start, old_due=old_due, actor=current_user)
 
     await db.commit()
     await safe_refresh(db, phase, log_context="projects")
@@ -1241,7 +1274,29 @@ async def update_phase(
             logger.debug("Phase completion notification failed (never break phase update): %s", e)
             pass  # Notification failure should never break phase update
 
-    return phase_response(await _phase_with_owner(db, phase_id))
+    return phase_response(await _phase_with_owner(db, phase_id), tasks_moved=moved)
+
+
+@router.get("/{project_id}/phases/spread-preview", response_model=SpreadPreviewResponse)
+async def phase_spread_preview(
+    project_id: int,
+    count: int = Query(..., ge=1, le=MAX_PHASE_TASKS),
+    due_date: date = Query(...),
+    start_date: Optional[date] = Query(None),
+    owner_id: Optional[int] = Query(None),
+    db: AsyncSession = Depends(get_db),
+    _user=Depends(require_module("projects")),
+):
+    """Días del reparto antes de crear: el mismo cálculo (festivos del
+    responsable incluidos) que ``create_phase``. Sin escritura."""
+    if not await db.scalar(select(Project.id).where(Project.id == project_id)):
+        raise HTTPException(status_code=404, detail="Project not found")
+    owner = await roadmap_owner(db, owner_id, project_id)
+    try:
+        days = await plannable_days_between(db, start_date, due_date, owner)
+    except HTTPException as exc:
+        return SpreadPreviewResponse(problem=str(exc.detail))
+    return SpreadPreviewResponse(days=spread_days(days, count))
 
 
 @router.post("/phases/{phase_id}/distribute", response_model=PhaseDistributeResponse)

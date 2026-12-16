@@ -23,6 +23,7 @@ export interface ProjectPhase {
   updated_at: string
   tasks_created?: number | null
   tasks_scheduled?: number | null
+  tasks_moved?: number | null
 }
 
 export interface PhaseCreateInput {
@@ -41,6 +42,8 @@ export interface PhaseCreateInput {
 export type PhaseUpdateInput = Partial<Omit<PhaseCreateInput, "task_titles" | "distribute_tasks">> & {
   status?: PhaseStatus
   order_index?: number
+  /** Al cambiar las fechas, llevar sus tareas planificadas (de hoy en adelante). */
+  move_tasks?: boolean
 }
 
 /** Iniciativa o hito de cualquier proyecto en la Semana de Tareas. */

@@ -211,9 +211,11 @@ export default function TasksPage() {
   }
   // Hoja de ruta en la Semana: iniciativas e hitos de todos los proyectos vivos.
   const roadmapMonday = weekParam(weekOffset, businessToday)
+  // Con una persona en el filtro, sólo lo suyo (responsable o con tareas abiertas).
+  const roadmapPerson = filterAssigned ? Number(filterAssigned) : null
   const roadmapQuery = useQuery({
-    queryKey: ["projects", "roadmap", roadmapMonday],
-    queryFn: () => projectsApi.roadmap(roadmapMonday, addCivilDays(roadmapMonday, 4)),
+    queryKey: ["projects", "roadmap", roadmapMonday, roadmapPerson],
+    queryFn: () => projectsApi.roadmap(roadmapMonday, addCivilDays(roadmapMonday, 4), roadmapPerson),
     enabled: view === "weekly" && (hasPermission?.("projects") ?? false),
     staleTime: 60_000,
   })

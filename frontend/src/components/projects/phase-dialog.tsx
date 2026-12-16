@@ -67,11 +67,25 @@ function PhaseDialogForm({
   const startValue = isMilestone ? dueValue : start
   const datesInvalid = !isMilestone && !!start && !!end && end < start
   const titles = useMemo(() => tasksText.split("\n").map((t) => t.trim()).filter(Boolean), [tasksText])
-  const spread = useMemo(
-    () => (distribute && !isMilestone ? previewSpread(startValue || null, dueValue || null, titles.length, today) : []),
-    [distribute, isMilestone, startValue, dueValue, titles.length, today],
+  // Reparto previsto: lo calcula el servidor (festivos del responsable
+  // incluidos); mientras llega, la estimación local sin festivos.
+  const wantsSpread = !editing && distribute && !isMilestone && titles.length > 0 && !!dueValue && !datesInvalid
+  const estimate = useMemo(
+    () => (wantsSpread ? previewSpread(startValue || null, dueValue || null, titles.length, today) : []),
+    [wantsSpread, startValue, dueValue, titles.length, today],
   )
-  const spreadBlocked = !editing && titles.length > 0 && distribute && !isMilestone && spread.length === 0
+  const preview = useQuery({
+    queryKey: ["projects", "spread-preview", projectId, startValue, dueValue, titles.length, ownerId],
+    queryFn: () => projectsApi.spreadPreview(projectId, { count: titles.length, start_date: startValue || null, due_date: dueValue, owner_id: ownerId }),
+    enabled: wantsSpread,
+    staleTime: 60_000,
+  })
+  const spread = wantsSpread ? (preview.data && !preview.isError ? preview.data.days : estimate) : []
+  const spreadBlocked = wantsSpread && spread.length === 0
+
+  // Al editar fechas: ¿se llevan sus tareas planificadas?
+  const datesChanged = editing && (startValue !== day(phase?.start_date) || dueValue !== day(phase?.due_date))
+  const [moveTasks, setMoveTasks] = useState(true)
 
   const { data: users = [] } = useQuery({ queryKey: ["users-all"], queryFn: () => usersApi.listAll(), enabled: open })
   const owners = users.filter((u) => u.is_active || u.id === ownerId)
@@ -94,7 +108,7 @@ function PhaseDialogForm({
         show_in_week: showInWeek,
         description: description.trim() || null,
       }
-      if (phase) return projectsApi.updatePhase(phase.id, { ...common, status })
+      if (phase) return projectsApi.updatePhase(phase.id, { ...common, status, move_tasks: datesChanged && moveTasks && canWriteTasks })
       return projectsApi.createPhase(projectId, {
         ...common,
         task_titles: isMilestone ? [] : titles,
@@ -103,7 +117,10 @@ function PhaseDialogForm({
     },
     onSuccess: (saved) => {
       const kind = isMilestone ? "Hito" : "Iniciativa"
-      if (editing) return done(`${kind} guardad${isMilestone ? "o" : "a"}`)
+      if (editing) {
+        const moved = saved.tasks_moved ?? 0
+        return done(`${kind} guardad${isMilestone ? "o" : "a"}${moved ? ` · ${moved} tarea${moved === 1 ? "" : "s"} movida${moved === 1 ? "" : "s"}` : ""}`)
+      }
       const created = saved.tasks_created ?? 0
       const scheduled = saved.tasks_scheduled ?? 0
       const extra = created ? ` con ${created} tarea${created === 1 ? "" : "s"}${scheduled ? " planificadas en la Semana" : ""}` : ""
@@ -206,6 +223,16 @@ function PhaseDialogForm({
           </div>
         )}
 
+        {datesChanged && canWriteTasks && !readOnly && (
+          <label className="flex items-start gap-2 rounded-lg border border-dashed border-border p-2 text-sm">
+            <input type="checkbox" className="mt-0.5" checked={moveTasks} onChange={(e) => setMoveTasks(e.target.checked)} />
+            <span>
+              Mover también sus tareas planificadas
+              <span className="block text-xs text-muted-foreground">Las de hoy en adelante se desplazan con las fechas; las que queden fuera entran en el nuevo tramo.</span>
+            </span>
+          </label>
+        )}
+
         <div className="space-y-1.5">
           <span className="text-sm font-medium">Color</span>
           <div role="radiogroup" aria-label="Color" className="flex flex-wrap gap-2">
@@ -255,7 +282,7 @@ function PhaseDialogForm({
                       {titles.length === 1 ? `Se planifica el ${shortDay(spread[0])}` : `Del ${shortDay(spread[0])} al ${shortDay(spread[spread.length - 1])}`}, en la Semana de Tareas de quien sea responsable.
                     </span>
                   )}
-                  {spreadBlocked && <span role="alert" className="block text-xs text-destructive">La iniciativa ya ha terminado: cambia las fechas o desmarca el reparto.</span>}
+                  {spreadBlocked && <span role="alert" className="block text-xs text-destructive">{preview.data?.problem ?? "La iniciativa ya ha terminado: cambia sus fechas para repartir las tareas"}. O desmarca el reparto.</span>}
                   {!distribute && <span className="block text-xs text-muted-foreground">Se crean sin día; podrás repartirlas luego.</span>}
                 </span>
               </label>

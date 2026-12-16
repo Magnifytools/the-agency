@@ -71,6 +71,8 @@ class ProjectPhaseUpdate(BaseModel):
     color: Optional[PhaseColorValue] = None
     owner_id: Optional[int] = None
     show_in_week: Optional[bool] = None
+    # Al cambiar las fechas, llevar con ella sus tareas planificadas de hoy en adelante.
+    move_tasks: bool = True
 
     @model_validator(mode="after")
     def _dates(self):
@@ -98,6 +100,7 @@ class ProjectPhaseResponse(BaseModel):
     # Sólo al crear o repartir: cuántas tareas se crearon / planificaron.
     tasks_created: Optional[int] = None
     tasks_scheduled: Optional[int] = None
+    tasks_moved: Optional[int] = None
 
     model_config = {"from_attributes": True}
 
@@ -112,6 +115,12 @@ class PhaseDistributeResponse(BaseModel):
     scheduled: int
     first_day: Optional[date] = None
     last_day: Optional[date] = None
+
+
+class SpreadPreviewResponse(BaseModel):
+    """Días en que caerían las tareas al repartirlas (mismo cálculo que al crear)."""
+    days: list[date] = []
+    problem: Optional[str] = None
 
 
 class RoadmapItemResponse(BaseModel):

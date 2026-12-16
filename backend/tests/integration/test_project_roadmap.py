@@ -1,5 +1,5 @@
 """Hoja de ruta del proyecto: iniciativas e hitos, reparto de tareas y Semana."""
-from datetime import date
+from datetime import date, datetime
 from uuid import uuid4
 
 import pytest
@@ -258,3 +258,123 @@ async def test_permisos(make_member_client, db_session):
         select(ProjectPhase.name).where(ProjectPhase.project_id == project.id)
     )).scalars().all()
     assert names == ["Sin tareas"]
+
+
+def test_shifted_day_mueve_salta_fines_de_semana_y_encaja_en_el_tramo():
+    from backend.services.project_roadmap import shifted_day
+
+    def weekday(d):
+        return d.weekday() < 5
+    # +5 días desde el jueves 7 cae en martes 12.
+    assert shifted_day(date(2030, 3, 7), delta=5, lo=None, hi=None, is_working=weekday) == date(2030, 3, 12)
+    # +2 desde el jueves cae en sábado: al lunes.
+    assert shifted_day(date(2030, 3, 7), delta=2, lo=None, hi=None, is_working=weekday) == date(2030, 3, 11)
+    # -4 desde el miércoles 13 cae en sábado 9: al viernes 8.
+    assert shifted_day(date(2030, 3, 13), delta=-4, lo=None, hi=None, is_working=weekday) == date(2030, 3, 8)
+    # Fuera del tramo: entra por el borde más cercano (laborable).
+    assert shifted_day(date(2030, 3, 20), delta=0, lo=date(2030, 3, 4), hi=date(2030, 3, 10), is_working=weekday) == date(2030, 3, 8)
+    assert shifted_day(date(2030, 3, 1), delta=0, lo=date(2030, 3, 2), hi=date(2030, 3, 10), is_working=weekday) == date(2030, 3, 4)
+    # Tramo sin laborables: no cabe.
+    assert shifted_day(date(2030, 3, 1), delta=0, lo=date(2030, 3, 9), hi=date(2030, 3, 10), is_working=weekday) is None
+
+
+async def _phase_with_tasks(db_session, project, days, *, start=date(2030, 3, 4), due=date(2030, 3, 15)):
+    phase = ProjectPhase(name="Migración", project_id=project.id, order_index=0,
+                         start_date=datetime.combine(start, datetime.min.time()),
+                         due_date=datetime.combine(due, datetime.min.time()))
+    db_session.add(phase)
+    await db_session.flush()
+    tasks = [Task(title=f"T{i}", project_id=project.id, phase_id=phase.id, client_id=project.client_id,
+                  scheduled_date=day) for i, day in enumerate(days)]
+    db_session.add_all(tasks)
+    await db_session.flush()
+    return phase, tasks
+
+
+async def test_mover_la_iniciativa_mueve_sus_tareas(admin_client, db_session):
+    project = await _project(db_session)
+    phase, tasks = await _phase_with_tasks(db_session, project, [date(2030, 3, 4), date(2030, 3, 7), date(2030, 3, 1), None])
+    response = await admin_client.put(f"/api/projects/phases/{phase.id}",
+                                      json={"start_date": "2030-03-11", "due_date": "2030-03-22"})
+    assert response.status_code == 200, response.text
+    assert response.json()["tasks_moved"] == 2
+    for task in tasks:
+        await db_session.refresh(task)
+    # Una semana después; la del pasado (1 mar) y la sin día no se tocan.
+    assert [t.scheduled_date for t in tasks] == [date(2030, 3, 11), date(2030, 3, 14), date(2030, 3, 1), None]
+
+
+async def test_acortar_mete_dentro_las_que_quedan_fuera_y_se_puede_no_mover(admin_client, db_session):
+    project = await _project(db_session)
+    phase, tasks = await _phase_with_tasks(db_session, project, [date(2030, 3, 5), date(2030, 3, 14)])
+    short = await admin_client.put(f"/api/projects/phases/{phase.id}", json={"due_date": "2030-03-08"})
+    assert short.json()["tasks_moved"] == 1
+    for task in tasks:
+        await db_session.refresh(task)
+    assert [t.scheduled_date for t in tasks] == [date(2030, 3, 5), date(2030, 3, 8)]
+
+    kept = await admin_client.put(f"/api/projects/phases/{phase.id}",
+                                  json={"start_date": "2030-04-01", "due_date": "2030-04-05", "move_tasks": False})
+    assert kept.json()["tasks_moved"] == 0
+    for task in tasks:
+        await db_session.refresh(task)
+    assert [t.scheduled_date for t in tasks] == [date(2030, 3, 5), date(2030, 3, 8)]
+
+
+async def test_mover_tareas_pide_escritura_en_tareas(make_member_client, db_session):
+    project = await _project(db_session)
+    phase, _ = await _phase_with_tasks(db_session, project, [date(2030, 3, 5)])
+    writer = await make_member_client([("projects", True, True), ("tasks", True, False)])
+    denied = await writer.put(f"/api/projects/phases/{phase.id}", json={"start_date": "2030-03-11", "due_date": "2030-03-22"})
+    assert denied.status_code == 403
+    ok = await writer.put(f"/api/projects/phases/{phase.id}",
+                          json={"start_date": "2030-03-11", "due_date": "2030-03-22", "move_tasks": False})
+    assert ok.status_code == 200, ok.text
+
+
+async def test_vista_previa_del_reparto_salta_los_festivos_del_responsable(admin_client, db_session):
+    from backend.db.models import CompanyHoliday
+    project = await _project(db_session)
+    owner = await _user(db_session)
+    project.owner_id = owner.id
+    db_session.add(CompanyHoliday(date=date(2030, 3, 5), name="Festivo de prueba", country="ES"))
+    await db_session.flush()
+    response = await admin_client.get(f"/api/projects/{project.id}/phases/spread-preview", params={
+        "count": 3, "start_date": "2030-03-04", "due_date": "2030-03-08",
+    })
+    assert response.status_code == 200, response.text
+    assert response.json() == {"days": ["2030-03-04", "2030-03-06", "2030-03-07"], "problem": None}
+    # Y al crear (sin responsable en la iniciativa: el del proyecto) cae igual.
+    created = await admin_client.post(f"/api/projects/{project.id}/phases", json={
+        "name": "X", "start_date": "2030-03-04", "due_date": "2030-03-08", "task_titles": ["a", "b", "c"],
+    })
+    days = (await db_session.execute(
+        select(Task.scheduled_date).where(Task.phase_id == created.json()["id"]).order_by(Task.id)
+    )).scalars().all()
+    assert days == [date(2030, 3, 4), date(2030, 3, 6), date(2030, 3, 7)]
+
+    ended = await admin_client.get(f"/api/projects/{project.id}/phases/spread-preview", params={
+        "count": 2, "start_date": "2030-01-01", "due_date": "2030-02-01",
+    })
+    assert ended.json()["days"] == [] and "terminado" in ended.json()["problem"]
+
+
+async def test_semana_por_persona(admin_client, db_session):
+    project = await _project(db_session)
+    ana = await _user(db_session)
+    other = await _user(db_session)
+    mine = ProjectPhase(name="Mía", project_id=project.id, order_index=0, owner_id=ana.id,
+                        start_date=datetime(2030, 3, 4), due_date=datetime(2030, 3, 8))
+    with_task = ProjectPhase(name="Con tarea mía", project_id=project.id, order_index=1, owner_id=other.id,
+                             start_date=datetime(2030, 3, 4), due_date=datetime(2030, 3, 8))
+    foreign = ProjectPhase(name="De otro", project_id=project.id, order_index=2, owner_id=other.id,
+                           start_date=datetime(2030, 3, 4), due_date=datetime(2030, 3, 8))
+    db_session.add_all([mine, with_task, foreign])
+    await db_session.flush()
+    db_session.add(Task(title="t", project_id=project.id, phase_id=with_task.id, client_id=project.client_id, assigned_to=ana.id))
+    await db_session.flush()
+    params = {"date_from": "2030-03-04", "date_to": "2030-03-08"}
+    everyone = (await admin_client.get("/api/projects/phases/calendar", params=params)).json()
+    assert {i["name"] for i in everyone} == {"Mía", "Con tarea mía", "De otro"}
+    only_ana = (await admin_client.get("/api/projects/phases/calendar", params={**params, "assigned_to": ana.id})).json()
+    assert {i["name"] for i in only_ana} == {"Mía", "Con tarea mía"}

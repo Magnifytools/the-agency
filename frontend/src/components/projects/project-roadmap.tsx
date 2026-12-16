@@ -44,10 +44,11 @@ export function ProjectRoadmap({ project, tasksData, canWrite, canWriteTasks }: 
 
   const moveDates = useMutation({
     mutationFn: ({ phase, start, due }: { phase: ProjectPhase; start: string; due: string }) =>
-      projectsApi.updatePhase(phase.id, { start_date: start, due_date: due }),
-    onSuccess: async (_saved, { phase }) => {
+      projectsApi.updatePhase(phase.id, { start_date: start, due_date: due, move_tasks: canWriteTasks }),
+    onSuccess: async (saved, { phase }) => {
       await invalidateProjectChange(queryClient, { clientId: project.client_id })
-      toast.success(`Fechas de «${phase.name}» actualizadas`)
+      const moved = saved.tasks_moved ?? 0
+      toast.success(`Fechas de «${phase.name}» actualizadas${moved ? ` · ${moved} tarea${moved === 1 ? "" : "s"} movida${moved === 1 ? "" : "s"} con ella` : ""}`)
     },
     onError: (error) => toast.error(getErrorMessage(error, "No se pudieron cambiar las fechas")),
   })
