@@ -40,6 +40,8 @@ export interface User {
     shortcuts?: Record<string, string>
     notifications_email?: boolean
     notifications_discord?: boolean
+    /** Última novedad de la app que ya vio (`lib/app-news.ts`). */
+    news_seen?: string
   } | null
   region?: string | null
   locality?: string | null

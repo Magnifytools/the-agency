@@ -608,6 +608,17 @@ admin_users, admin_settings
   crearía nada). Sin escritura de `tasks`, sólo fases. Fuera: IA (fase 3 sin
   aprobar).
 
+## Novedades de la app (aviso al entrar, 17 dic 2026)
+- `components/layout/whats-new-dialog.tsx` (en `AppLayout`): al entrar, cada
+  persona ve UNA vez la novedad más reciente que no ha visto y que puede leer
+  (`module` opcional). Lo visto va en `users.preferences.news_seen` (PUT del
+  propio usuario; sin migración), así que no se repite en otro navegador. No
+  sale mientras el perfil está por completar. Un fallo al guardarlo no avisa:
+  vuelve a salir la próxima vez.
+- **Para anunciar algo**: añade una entrada AL PRINCIPIO de `APP_NEWS` en
+  `lib/app-news.ts` con un `id` nuevo, en el mismo PR que lo publica. Textos
+  para el equipo, sin jerga. Las anteriores no se vuelven a enseñar.
+
 ## Glosario de la interfaz
 - **Anotar** (capturar) y **Por aclarar** (la lista; ruta `/inbox`).
 - **Cierre del día** (`/dailys`) frente a **resumen** (lo que recibe el cliente).
