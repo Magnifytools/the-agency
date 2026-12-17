@@ -3,7 +3,8 @@ import { useNavigate } from "react-router-dom"
 import { Sparkles } from "lucide-react"
 import { useAuth } from "@/context/auth-context"
 import { usersApi } from "@/lib/api"
-import { pendingNews } from "@/lib/app-news"
+import { APP_NEWS, pendingNews } from "@/lib/app-news"
+import { useBusinessDate } from "@/hooks/use-business-date"
 import { Dialog, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 
@@ -11,13 +12,16 @@ import { Button } from "@/components/ui/button"
 export function WhatsNewDialog() {
   const { user, hasPermission, refreshUser } = useAuth()
   const navigate = useNavigate()
-  const [closed, setClosed] = useState<string | null>(null)
+  const today = useBusinessDate()
+  // Las que se cierran en esta visita, por si el guardado tarda: así sale la siguiente.
+  const [closed, setClosed] = useState<string[]>([])
   if (!user || user.onboarding_completed === false) return null
-  const news = pendingNews(user.preferences?.news_seen, (module) => hasPermission(module))
-  if (!news || closed === news.id) return null
+  const seen = closed.at(-1) ?? user.preferences?.news_seen
+  const news = pendingNews(seen, (module) => hasPermission(module), APP_NEWS, today)
+  if (!news) return null
 
   const dismiss = () => {
-    setClosed(news.id)
+    setClosed((previous) => [...previous, news.id])
     // Si falla, vuelve a salir la próxima vez: no merece un error.
     void usersApi.update(user.id, { preferences: { ...(user.preferences ?? {}), news_seen: news.id } })
       .then(() => refreshUser())
@@ -25,7 +29,7 @@ export function WhatsNewDialog() {
   }
 
   return (
-    <Dialog open onOpenChange={(open) => !open && dismiss()}>
+    <Dialog key={news.id} open onOpenChange={(open) => !open && dismiss()}>
       <DialogHeader>
         <DialogTitle className="flex items-center gap-2"><Sparkles className="h-5 w-5 text-brand" /> {news.title}</DialogTitle>
         <p className="text-sm text-muted-foreground">{news.intro}</p>
