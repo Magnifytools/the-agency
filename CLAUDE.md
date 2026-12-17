@@ -610,8 +610,10 @@ admin_users, admin_settings
 
 ## Novedades de la app (aviso al entrar, 17 dic 2026)
 - `components/layout/whats-new-dialog.tsx` (en `AppLayout`): al entrar, cada
-  persona ve UNA vez la novedad más reciente que no ha visto y que puede leer
-  (`module` opcional). Lo visto va en `users.preferences.news_seen` (PUT del
+  persona ve UNA vez cada novedad que no ha visto y que puede leer (`module`
+  opcional), de la más antigua a la más nueva: al cerrar una sale la siguiente.
+  Sólo las de los últimos 30 días (`NEWS_MAX_AGE_DAYS`): quien llega nuevo no ve
+  el historial. Lo visto va en `users.preferences.news_seen` (PUT del
   propio usuario; sin migración), así que no se repite en otro navegador. No
   sale mientras el perfil está por completar. Un fallo al guardarlo no avisa:
   vuelve a salir la próxima vez.
@@ -986,10 +988,14 @@ admin_users, admin_settings
   `tests/gbp_fake.FakeGbp`. Tests: `tests/test_gbp_service.py`,
   `tests/integration/test_gbp_integration.py`, `test_google_business_schema.py`,
   `client-gbp-card.test.tsx`, `metrics-tab.test.tsx`.
-- **Producción necesita** (una vez): añadir `business.manage` en «Acceso a los datos»
-  de la pantalla de consentimiento de `agency-492805` (sensible: puede pedir
-  verificación); conectar en Ajustes la cuenta que gestiona las fichas; enlazar cada
-  ficha en Ajustes del cliente.
+- **En producción** (17 dic 2026): conectada `proyectos.seo@sietepar.com` y enlazada
+  la ficha «Cigarral De Caravantes» al cliente 28 (primera importación con datos
+  hasta el 14 dic). `business.manage` NO está en «Acceso a los datos» de la pantalla
+  de consentimiento a propósito: la verificación de Analytics y Calendar está en
+  revisión (4–6 semanas) y añadirlo obligaría a reenviarla. Sin él Google deja
+  conectar igual (cuenta para el límite de 100 usuarios no verificados, 5 usados).
+  Añadirlo cuando acabe esa revisión. La tarjeta del cliente sólo enlaza una ficha
+  desde la interfaz (la API admite 10): el restaurante del Cigarral no está enlazado.
 
 ## Informe mensual SEO local (Cigarral de Caravantes, 30 oct 2026)
 - **Qué es**: el informe HTML (con el PDF incrustado) + PDF de la plantilla

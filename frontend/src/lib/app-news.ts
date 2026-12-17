@@ -21,6 +21,31 @@ export interface AppNews {
 
 export const APP_NEWS: AppNews[] = [
   {
+    id: "2026-12-google-business",
+    date: "2026-12-17",
+    title: "Novedad: la ficha de Google Business en Métricas",
+    intro: "The Agency ya lee las fichas de Google Business de los clientes locales, empezando por Cigarral de Caravantes.",
+    module: "clients",
+    items: [
+      {
+        title: "Llamadas, cómo llegar y clics a la web",
+        body: "En la ficha del cliente, pestaña Métricas, el bloque «Ficha de Google Business» enseña llamadas, peticiones de cómo llegar, clics a la web y vistas en Maps y en la Búsqueda, comparadas con el periodo anterior y con el año pasado.",
+      },
+      {
+        title: "Con qué búsquedas se ve",
+        body: "Debajo salen las búsquedas con las que apareció la ficha el último mes cerrado, y cuánto cambian frente al mes anterior.",
+      },
+      {
+        title: "También en el informe mensual",
+        body: "En los clientes de tipo local, llamadas, cómo llegar, clics a la web y vistas pasan a ser las primeras cifras clave del informe mensual.",
+      },
+      {
+        title: "Para otro cliente",
+        body: "Un admin conecta en Ajustes la cuenta de Google que gestiona su ficha y la enlaza en los Ajustes del cliente. Los datos llegan solos cada día.",
+      },
+    ],
+  },
+  {
     id: "2026-12-hoja-de-ruta",
     date: "2026-12-17",
     title: "Novedad: la hoja de ruta de cada proyecto",
@@ -48,17 +73,28 @@ export const APP_NEWS: AppNews[] = [
   },
 ]
 
-/** La novedad que toca enseñar (la más reciente que puede ver y aún no ha visto), o null. */
+/** Una novedad deja de enseñarse pasado este tiempo (quien llega nuevo no ve el historial). */
+export const NEWS_MAX_AGE_DAYS = 30
+
+/**
+ * La siguiente novedad que toca enseñar, o null: la MÁS ANTIGUA de las que son
+ * posteriores a la última vista, que puede leer y que no tiene más de un mes.
+ * Así, si se publican dos seguidas, salen las dos en orden (una al cerrar la otra).
+ */
 export function pendingNews(
   seen: string | null | undefined,
   canRead: (module: string) => boolean,
   news: AppNews[] = APP_NEWS,
+  today?: string,
 ): AppNews | null {
-  const latest = news.find((n) => !n.module || canRead(n.module))
-  if (!latest || latest.id === seen) return null
-  // Lo ya visto (o anterior) no vuelve: sólo lo que va antes en la lista.
   const seenIndex = seen ? news.findIndex((n) => n.id === seen) : -1
-  const latestIndex = news.indexOf(latest)
-  if (seenIndex !== -1 && seenIndex <= latestIndex) return null
-  return latest
+  const newer = seenIndex === -1 ? news : news.slice(0, seenIndex)
+  const oldest = today ? addDays(today, -NEWS_MAX_AGE_DAYS) : null
+  const candidates = newer.filter((n) => (!n.module || canRead(n.module)) && (!oldest || n.date >= oldest))
+  return candidates.at(-1) ?? null
+}
+
+function addDays(day: string, days: number) {
+  const [y, m, d] = day.split("-").map(Number)
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10)
 }
