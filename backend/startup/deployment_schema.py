@@ -63,6 +63,7 @@ from backend.startup.alert_settings_notify_retirement_schema import (
 from backend.startup.the_engine_retirement_schema import MIGRATION as THE_ENGINE_RETIREMENT_MIGRATION
 from backend.startup.client_report_profile_schema import MIGRATION as CLIENT_REPORT_PROFILE_MIGRATION
 from backend.startup.digest_kpi_snapshot_schema import MIGRATION as DIGEST_KPI_SNAPSHOT_MIGRATION
+from backend.startup.project_phase_roadmap_schema import MIGRATION as PROJECT_PHASE_ROADMAP_MIGRATION
 
 MIGRATIONS = (
     *schema_baseline.MIGRATIONS, JOB_RUNTIME_MIGRATION, INBOX_RECOVERY_MIGRATION,
@@ -93,6 +94,7 @@ MIGRATIONS = (
     THE_ENGINE_RETIREMENT_MIGRATION,
     CLIENT_REPORT_PROFILE_MIGRATION,
     DIGEST_KPI_SNAPSHOT_MIGRATION,
+    PROJECT_PHASE_ROADMAP_MIGRATION,
 )
 EXPECTED_SCHEMA_VERSION = MIGRATIONS[-1].version
 

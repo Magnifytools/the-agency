@@ -41,6 +41,7 @@ import { Select } from "@/components/ui/select"
 import { getErrorMessage } from "@/lib/utils"
 import { GanttChart } from "@/components/gantt/gantt-chart"
 import { ProjectPhaseKanban } from "@/components/projects/project-phase-kanban"
+import { ProjectRoadmap } from "@/components/projects/project-roadmap"
 import { ProjectIdeasTab } from "@/components/projects/project-ideas-tab"
 import { Breadcrumb } from "@/components/ui/breadcrumb"
 import { Skeleton, SkeletonCard } from "@/components/ui/skeleton"
@@ -168,7 +169,7 @@ export default function ProjectDetailPage() {
 
   const updatePhaseMutation = useMutation({
     mutationFn: ({ phaseId, status }: { phaseId: number; status: string }) =>
-      projectsApi.updatePhase(phaseId, { status }),
+      projectsApi.updatePhase(phaseId, { status: status as PhaseStatus }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: projectKeys.detail(projectId) })
       queryClient.invalidateQueries({ queryKey: taskKeys.project(projectId) })
@@ -570,6 +571,15 @@ export default function ProjectDetailPage() {
       {/* Ideas Tab */}
       {activeTab === "ideas" && project && isEnabled("growth") && (
         <ProjectIdeasTab projectId={project.id} />
+      )}
+
+      {activeTab === "tasks" && (
+        <ProjectRoadmap
+          project={project}
+          tasksData={visibleTasksData}
+          canWrite={hasPermission("projects", true) && !isArchived}
+          canWriteTasks={hasPermission("tasks", true)}
+        />
       )}
 
       {!canReadTasks && activeTab === "tasks" && <ProjectPhaseReadOnly phases={project.phases} />}

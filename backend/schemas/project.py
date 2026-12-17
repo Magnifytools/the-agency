@@ -3,25 +3,81 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Literal, Optional
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 # --- Project Phase Schemas ---
+# En la interfaz, una fase es una "iniciativa" (inicio-fin, barra en el Gantt)
+# o un "hito" (``phase_type`` milestone: un solo día, rombo).
+
+PHASE_COLORS = ("slate", "blue", "green", "amber", "orange", "red", "purple", "pink", "teal")
+PhaseTypeValue = Literal["standard", "milestone", "sprint"]
+PhaseColorValue = Literal["slate", "blue", "green", "amber", "orange", "red", "purple", "pink", "teal"]
+MAX_PHASE_TASKS = 50
+
+
+def _check_phase_dates(start: Optional[datetime], due: Optional[datetime]) -> None:
+    if start is not None and due is not None and due.date() < start.date():
+        raise ValueError("La fecha de fin no puede ser anterior a la de inicio")
+
 
 class ProjectPhaseCreate(BaseModel):
-    name: str
+    name: str = Field(min_length=1, max_length=100)
     description: Optional[str] = None
-    order_index: int = 0
+    order_index: Optional[int] = None  # None = al final
+    phase_type: PhaseTypeValue = "standard"
     start_date: Optional[datetime] = None
     due_date: Optional[datetime] = None
+    color: Optional[PhaseColorValue] = None
+    owner_id: Optional[int] = None
+    show_in_week: bool = True
+    # Tareas que nacen con la iniciativa (una por título) y si se reparten por
+    # los días laborables que dura.
+    task_titles: list[str] = Field(default_factory=list, max_length=MAX_PHASE_TASKS)
+    distribute_tasks: bool = True
+
+    @field_validator("name")
+    @classmethod
+    def _strip_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Ponle un nombre")
+        return value
+
+    @field_validator("task_titles")
+    @classmethod
+    def _clean_titles(cls, value: list[str]) -> list[str]:
+        titles = [t.strip() for t in value if t and t.strip()]
+        if any(len(t) > 255 for t in titles):
+            raise ValueError("Cada tarea admite hasta 255 caracteres")
+        return titles
+
+    @model_validator(mode="after")
+    def _dates(self):
+        if self.phase_type == "milestone":
+            day = self.due_date or self.start_date
+            self.start_date = self.due_date = day
+        _check_phase_dates(self.start_date, self.due_date)
+        return self
 
 
 class ProjectPhaseUpdate(BaseModel):
-    name: Optional[str] = None
+    name: Optional[str] = Field(default=None, min_length=1, max_length=100)
     description: Optional[str] = None
     order_index: Optional[int] = None
+    phase_type: Optional[PhaseTypeValue] = None
     start_date: Optional[datetime] = None
     due_date: Optional[datetime] = None
-    status: Optional[str] = None
+    status: Optional[Literal["pending", "in_progress", "completed"]] = None
+    color: Optional[PhaseColorValue] = None
+    owner_id: Optional[int] = None
+    show_in_week: Optional[bool] = None
+    # Al cambiar las fechas, llevar con ella sus tareas planificadas de hoy en adelante.
+    move_tasks: bool = True
+
+    @model_validator(mode="after")
+    def _dates(self):
+        _check_phase_dates(self.start_date, self.due_date)
+        return self
 
 
 class ProjectPhaseResponse(BaseModel):
@@ -29,15 +85,61 @@ class ProjectPhaseResponse(BaseModel):
     name: str
     description: Optional[str]
     order_index: int
+    phase_type: str = "standard"
     start_date: Optional[datetime]
     due_date: Optional[datetime]
     completed_at: Optional[datetime]
     status: str
+    color: Optional[str] = None
+    owner_id: Optional[int] = None
+    owner_name: Optional[str] = None
+    show_in_week: bool = True
     project_id: int
     created_at: datetime
     updated_at: datetime
+    # Sólo al crear o repartir: cuántas tareas se crearon / planificaron.
+    tasks_created: Optional[int] = None
+    tasks_scheduled: Optional[int] = None
+    tasks_moved: Optional[int] = None
 
     model_config = {"from_attributes": True}
+
+
+class PhaseDistributeRequest(BaseModel):
+    # False = sólo las tareas abiertas sin día planificado.
+    include_scheduled: bool = False
+
+
+class PhaseDistributeResponse(BaseModel):
+    phase_id: int
+    scheduled: int
+    first_day: Optional[date] = None
+    last_day: Optional[date] = None
+
+
+class SpreadPreviewResponse(BaseModel):
+    """Días en que caerían las tareas al repartirlas (mismo cálculo que al crear)."""
+    days: list[date] = []
+    problem: Optional[str] = None
+
+
+class RoadmapItemResponse(BaseModel):
+    """Una iniciativa o hito en la Semana de Tareas (todos los proyectos)."""
+    id: int
+    name: str
+    phase_type: str
+    status: str
+    color: Optional[str] = None
+    start_date: date
+    due_date: date
+    project_id: int
+    project_name: str
+    client_id: Optional[int] = None
+    client_name: Optional[str] = None
+    owner_id: Optional[int] = None
+    owner_name: Optional[str] = None
+    open_tasks: int = 0
+    total_tasks: int = 0
 
 
 # --- Project Schemas ---
@@ -270,6 +372,11 @@ class ProjectTaskPhaseSummary(BaseModel):
     phase_type: str
     start_date: Optional[datetime] = None
     due_date: Optional[datetime] = None
+    description: Optional[str] = None
+    color: Optional[str] = None
+    owner_id: Optional[int] = None
+    owner_name: Optional[str] = None
+    show_in_week: bool = True
 
 
 class ProjectTaskGroupResponse(BaseModel):

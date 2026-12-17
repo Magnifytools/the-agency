@@ -1,17 +1,68 @@
 import type { ProjectStatus, PhaseStatus } from "./common"
 
+export type PhaseType = "standard" | "milestone" | "sprint"
+export type PhaseColor = "slate" | "blue" | "green" | "amber" | "orange" | "red" | "purple" | "pink" | "teal"
+
+/** Una fase del proyecto. En la interfaz: "iniciativa" (inicio-fin) o "hito" (milestone, un día). */
 export interface ProjectPhase {
   id: number
   name: string
   description: string | null
   order_index: number
+  phase_type?: PhaseType
   start_date: string | null
   due_date: string | null
   completed_at: string | null
   status: PhaseStatus
+  color?: PhaseColor | null
+  owner_id?: number | null
+  owner_name?: string | null
+  show_in_week?: boolean
   project_id: number
   created_at: string
   updated_at: string
+  tasks_created?: number | null
+  tasks_scheduled?: number | null
+  tasks_moved?: number | null
+}
+
+export interface PhaseCreateInput {
+  name: string
+  phase_type: PhaseType
+  start_date?: string | null
+  due_date?: string | null
+  description?: string | null
+  color?: PhaseColor | null
+  owner_id?: number | null
+  show_in_week?: boolean
+  task_titles?: string[]
+  distribute_tasks?: boolean
+}
+
+export type PhaseUpdateInput = Partial<Omit<PhaseCreateInput, "task_titles" | "distribute_tasks">> & {
+  status?: PhaseStatus
+  order_index?: number
+  /** Al cambiar las fechas, llevar sus tareas planificadas (de hoy en adelante). */
+  move_tasks?: boolean
+}
+
+/** Iniciativa o hito de cualquier proyecto en la Semana de Tareas. */
+export interface RoadmapItem {
+  id: number
+  name: string
+  phase_type: PhaseType
+  status: PhaseStatus
+  color: PhaseColor | null
+  start_date: string
+  due_date: string
+  project_id: number
+  project_name: string
+  client_id: number | null
+  client_name: string | null
+  owner_id: number | null
+  owner_name: string | null
+  open_tasks: number
+  total_tasks: number
 }
 
 export interface Project {

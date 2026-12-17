@@ -22,6 +22,8 @@ interface GanttRowProps {
   config: GanttConfig
   isChild?: boolean
   assignedTo?: string | null
+  /** Color propio (hoja de ruta); sin él, el del estado. */
+  color?: string | null
 }
 
 export function GanttRow({
@@ -34,9 +36,10 @@ export function GanttRow({
   config,
   isChild,
   assignedTo,
+  color: customColor,
 }: GanttRowProps) {
   const bar = getBarProps(startDate, endDate, config)
-  const color = STATUS_COLORS[status] || "#6B7280"
+  const color = customColor || STATUS_COLORS[status] || "#6B7280"
   const isMilestone = type === "milestone" || phaseType === "milestone"
   const isPointMarker = !startDate && endDate
 

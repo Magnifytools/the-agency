@@ -6,6 +6,7 @@ import { calculateConfig, type ZoomLevel } from "./gantt-utils"
 import { GanttHeader } from "./gantt-header"
 import { GanttRow } from "./gantt-row"
 import { GanttTodayMarker } from "./gantt-today-marker"
+import { phaseHex } from "@/lib/roadmap"
 
 interface PhaseTaskData {
   phase: {
@@ -16,6 +17,7 @@ interface PhaseTaskData {
     phase_type?: string
     start_date?: string | null
     due_date?: string | null
+    color?: string | null
   }
   tasks: {
     id: number
@@ -24,6 +26,7 @@ interface PhaseTaskData {
     priority?: string
     start_date?: string | null
     due_date?: string | null
+    scheduled_date?: string | null
     estimated_minutes?: number | null
     assigned_to?: number | null
     assigned_user_name?: string | null
@@ -170,6 +173,7 @@ export function GanttChart({ project, tasksData }: GanttChartProps) {
                         type={phase.phase_type === "milestone" ? "milestone" : "phase"}
                         phaseType={(phase.phase_type as "sprint" | "milestone" | "standard") || "standard"}
                         config={config}
+                        color={phase.color ? phaseHex(phase.color) : null}
                       />
                     </div>
 
@@ -179,7 +183,7 @@ export function GanttChart({ project, tasksData }: GanttChartProps) {
                         <GanttRow
                           key={task.id}
                           label={task.title}
-                          startDate={parseDate(task.start_date)}
+                          startDate={parseDate(task.scheduled_date ?? task.start_date)}
                           endDate={parseDate(task.due_date)}
                           status={task.status}
                           type="task"
@@ -207,7 +211,7 @@ export function GanttChart({ project, tasksData }: GanttChartProps) {
                     <GanttRow
                       key={task.id}
                       label={task.title}
-                      startDate={parseDate(task.start_date)}
+                      startDate={parseDate(task.scheduled_date ?? task.start_date)}
                       endDate={parseDate(task.due_date)}
                       status={task.status}
                       type="task"
