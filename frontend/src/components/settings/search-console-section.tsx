@@ -39,7 +39,7 @@ export function SearchConsoleSection() {
     mutationFn: ({ id, purge }: { id: number; purge: boolean }) => gscApi.disconnect(id, purge),
     onSuccess: (result) => {
       void queryClient.invalidateQueries({ queryKey: ["gsc-status"] })
-      if (result.google_revoked) toast.success(disconnectMessage(result))
+      if (result.google_revoked || result.revoke_skipped) toast.success(disconnectMessage(result))
       else toast.warning(disconnectMessage(result))
     },
     onError: () => toast.error("Error al desconectar"),
@@ -112,7 +112,7 @@ export function SearchConsoleSection() {
             open={pending !== null}
             onOpenChange={(open) => !open && setPending(null)}
             title={`¿Desconectar ${pending?.email ?? "esta cuenta"}?`}
-            description="Se borra su token y se revoca en Google el acceso de The Agency a esa cuenta. Google lo retira entero: si alguien tiene conectado aquí el Calendar de esa misma cuenta, tendrá que reconectarlo."
+            description="Se borra su token y se revoca en Google el acceso de The Agency a esa cuenta. Google lo retira entero: si alguien tiene conectado aquí el Calendar de esa misma cuenta, tendrá que reconectarlo. Si la cuenta sigue conectada a Google Business, no se revoca (se caería también allí)."
             confirmLabel="Desconectar"
             onConfirm={() => pending && disconnectMut.mutate({ id: pending.id, purge: purgeData })}
           >

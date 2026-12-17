@@ -45,8 +45,13 @@ const ok: ClientMetricsSummary = {
     },
   },
   analytics: { status: "no_property" },
-  business_profile: { status: "not_available" },
+  business_profile: { status: "not_linked" },
 }
+
+const totals = (calls: number) => ({
+  impressions: 900, impressions_search: 300, impressions_maps: 600, impressions_mobile: 700, calls, directions: 40,
+  website_clicks: 25, conversations: 0, bookings: 0, food_orders: 0, food_menu_clicks: 7, actions: calls + 65,
+})
 
 function show(c: Client = client) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -67,12 +72,48 @@ it("pinta las métricas clave con su cambio y la búsqueda de Google", async () 
   expect(screen.getByText("-1,2")).toHaveClass("text-green-600")
   expect(screen.getByText("fontanero madrid")).toBeInTheDocument()
   expect(screen.getByText(/400 de marca y 600 genéricas/)).toBeInTheDocument()
-  // Local: la ficha de Google Business se anuncia; GA4 sin propiedad lo explica.
+  // Local sin ficha enlazada: lo dice y lleva a Ajustes; GA4 sin propiedad lo explica.
   expect(screen.getByText("Ficha de Google Business")).toBeInTheDocument()
+  expect(screen.getByText(/Sin ficha enlazada/)).toBeInTheDocument()
   expect(screen.getByText(/Sin propiedad de GA4/)).toBeInTheDocument()
   // Sin GA4 no se pregunta en vivo; PageSpeed sólo al pulsar.
   expect(mocks.analytics).not.toHaveBeenCalled()
   expect(mocks.pagespeed).not.toHaveBeenCalled()
+})
+
+it("pinta la ficha de Google con sus cifras y búsquedas", async () => {
+  const onOpenSettings = vi.fn()
+  mocks.summary.mockResolvedValue({
+    ...ok,
+    business_profile: {
+      status: "ok", locations: [{ location_name: "locations/1", title: "Cigarral Hotel", address: null, error_code: null }],
+      pending_locations: 0, last_data_date: "2026-12-02", complete: true,
+      current: totals(30), previous: totals(15), year_ago: null, series: [], by_location: [],
+      keywords: { month: "2026-11-01", total: 2, has_previous: true, rows: [
+        { keyword: "cigarral toledo", impressions: 120, threshold: null, previous: 100 },
+        { keyword: "boda toledo", impressions: null, threshold: 15, previous: null },
+      ] },
+    },
+  })
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(<QueryClientProvider client={queryClient}><MetricsTab client={client} onOpenSettings={onOpenSettings} /></QueryClientProvider>)
+  expect(await screen.findByText("Cigarral Hotel")).toBeInTheDocument()
+  expect(screen.getByText("Llamadas")).toBeInTheDocument()
+  expect(screen.getByText("+100,0%")).toBeInTheDocument()
+  // Sólo las opcionales que el negocio usa: menú sí, reservas no.
+  expect(screen.getByText("Clics al menú")).toBeInTheDocument()
+  expect(screen.queryByText("Reservas")).not.toBeInTheDocument()
+  expect(screen.getByText(/Búsquedas con las que se vio · noviembre de 2026/)).toBeInTheDocument()
+  expect(screen.getByText("< 15")).toBeInTheDocument()
+})
+
+it("sin ficha enlazada lleva a su tarjeta de Ajustes", async () => {
+  const onOpenSettings = vi.fn()
+  mocks.summary.mockResolvedValue(ok)
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(<QueryClientProvider client={queryClient}><MetricsTab client={client} onOpenSettings={onOpenSettings} /></QueryClientProvider>)
+  fireEvent.click(await screen.findByRole("button", { name: /Enlazar ficha/ }))
+  expect(onOpenSettings).toHaveBeenCalledWith("gbp")
 })
 
 it("cambia de periodo y no pide un rango propio a medias", async () => {

@@ -19,7 +19,8 @@ from backend.config import settings
 from backend.db import database
 from backend.db.database import get_db
 from backend.db.models import (
-    Client, ClientStatus, DigestKpiSnapshot, DigestSeoDetail, Ga4Daily, Ga4LeadDaily, Ga4PropertySync, GscConnection, GscDaily,
+    Client, ClientStatus, DigestKpiSnapshot, DigestSeoDetail, Ga4Daily, Ga4LeadDaily, Ga4PropertySync, GbpConnection,
+    GscConnection, GscDaily,
     GscDetailSync,
     GscPageDaily, GscQueryDaily, GscQueryMonthly, GscSiteSync, User,
 )
@@ -150,6 +151,11 @@ async def gsc_callback(
     error: str | None = None,
     db: AsyncSession = Depends(get_db),
 ):
+    # Google Business vuelve al mismo redirect: su state lleva el propósito `gbp`.
+    from backend.api.routes import gbp as gbp_routes
+
+    if gbp_routes.is_gbp_state(state):
+        return await gbp_routes.handle_callback(db, code=code, state=state, error=error)
     try:
         user_id = _verify_state(state)
     except Exception:  # noqa: BLE001 — cualquier state roto es inválido
@@ -236,15 +242,21 @@ async def gsc_disconnect(
     if connection is None:
         raise HTTPException(status_code=404, detail="Cuenta no encontrada")
     token = plain_refresh_token(connection.refresh_token)
+    # Si la misma cuenta sigue conectada a Google Business, revocar la dejaría sin
+    # permiso también allí (Google revoca el permiso entero de la cuenta): no se revoca.
+    shared = bool(connection.google_email) and await db.scalar(
+        select(GbpConnection.id).where(GbpConnection.google_email == connection.google_email).limit(1)
+    ) is not None
     # Antes de borrar la cuenta: el FK pone connection_id a NULL al borrarla.
     purged = await _purge_connection_data(db, connection_id) if body and body.purge_data else None
     await db.delete(connection)
     await db.commit()
     # Después de borrar: la copia local desaparece aunque Google no conteste.
-    revoked = await revoke_token(token)
-    if not revoked:
+    revoked = False if shared else await revoke_token(token)
+    if not revoked and not shared:
         logger.warning("Cuenta de Search Console %s borrada sin confirmación de revocación en Google", connection_id)
-    return {"status": "disconnected", "google_revoked": revoked, "purged": purged}
+    return {"status": "disconnected", "google_revoked": revoked,
+            "revoke_skipped": "shared_with_google_business" if shared else None, "purged": purged}
 
 
 @router.get("/sites")

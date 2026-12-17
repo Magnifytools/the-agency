@@ -21,7 +21,7 @@ from backend.api.routes import (
     income, expenses, expense_categories, taxes, forecasts, advisor, sync, export,
     service_templates, dailys, contacts, activity, notifications, incidents, deliveries, communication_schedules,
     changes, commands,
-    client_bing, client_engine, client_dashboard, client_ga4, client_metrics, client_gsc, local_reports, local_report_list, client_seo, client_share_links, investments,
+    client_bing, client_engine, client_dashboard, client_ga4, client_gbp, client_metrics, client_gsc, gbp, local_reports, local_report_list, client_seo, client_share_links, investments,
     search, balance,
     inbox,
     suggestions,
@@ -235,6 +235,8 @@ _CORE_ROUTERS = [
     client_bing,
     # client_metrics: pestaña Métricas (estilo Site Kit) según el tipo de informe.
     client_metrics,
+    # gbp / client_gbp: Google Business Profile (cuentas conectadas y fichas de cada cliente).
+    gbp, client_gbp,
     # client_engine: Engine v1 (enlace del cliente, foto del resumen y «Actualizar»).
     client_engine,
     # local_reports: informe mensual SEO local (pestaña de la ficha del cliente).

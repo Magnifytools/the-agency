@@ -203,6 +203,7 @@ _FORBIDDEN = re.compile(
     r"|DigestSeoDetail|digest_seo_detail"
     r"|ClientEngineAlert|client_engine_alerts|engine_integration"
     r"|client_metrics|digest_kpis|DigestKpiSnapshot"
+    r"|GbpDaily|GbpKeywordMonthly|gbp_daily|gbp_keyword_monthly|gbp_service|gbp_metrics|client_gbp"
 )
 
 
@@ -241,6 +242,13 @@ def test_la_guardia_reconoce_la_foto_del_resumen_mensual():
         assert _FORBIDDEN.search(f"x = {name}")
     assert not any(p.name == "client_share_links.py" and "ai_utils" in p.read_text(encoding="utf-8")
                    for p in _ai_paths())
+
+
+def test_la_guardia_reconoce_google_business():
+    # Las cifras y búsquedas de las fichas de Google Business tampoco van a la IA.
+    for name in ("GbpDaily", "GbpKeywordMonthly", "gbp_daily", "gbp_keyword_monthly",
+                 "gbp_service", "gbp_metrics", "client_gbp"):
+        assert _FORBIDDEN.search(f"x = {name}")
 
 
 def test_la_guardia_reconoce_la_pestana_metricas():

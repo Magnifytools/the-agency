@@ -1,8 +1,13 @@
 import type { DigestSeo } from "@/lib/types/integration"
 
 /** Mensaje tras desconectar: si Google confirmó la revocación y qué pasó con las cifras. */
-export function disconnectMessage(result: { google_revoked: boolean; purged: unknown | null }): string {
+export function disconnectMessage(
+  result: { google_revoked: boolean; purged: unknown | null; revoke_skipped?: string | null },
+): string {
   const data = result.purged ? "Se han borrado las cifras importadas de sus propiedades." : "Las cifras importadas se conservan."
+  if (result.revoke_skipped === "shared_with_google_business") {
+    return `Cuenta desconectada y token borrado. No se ha revocado en Google porque esa cuenta sigue conectada a Google Business. ${data}`
+  }
   return result.google_revoked
     ? `Cuenta desconectada y acceso revocado en Google. ${data}`
     : `Cuenta desconectada y token borrado, pero Google no confirmó la revocación: retira el acceso en myaccount.google.com/permissions. ${data}`

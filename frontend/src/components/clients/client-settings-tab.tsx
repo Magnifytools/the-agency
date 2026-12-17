@@ -16,6 +16,7 @@ import { invalidateClientChange } from "@/lib/query-keys"
 import { ClientBingCard } from "@/components/clients/client-bing-card"
 import { ClientReportProfileCard } from "@/components/clients/client-report-profile-card"
 import { ClientEngineLinkCard } from "@/components/clients/client-engine-link-card"
+import { ClientGbpCard } from "@/components/clients/client-gbp-card"
 import { ClientShareLinkCard } from "@/components/clients/client-share-link-card"
 import { ClientSlackCard } from "@/components/web/client-slack-card"
 import { BrandTermsEditor } from "@/components/clients/seo-control/brand-terms-editor"
@@ -29,6 +30,7 @@ interface Props {
 
 const FOCUS_TARGETS: Record<string, string> = {
   marca: "terminos-de-marca", bing: "bing-webmaster", engine: "cliente-en-engine", informe: "tipo-de-informe",
+  gbp: "ficha-de-google",
 }
 
 export function ClientSettingsTab({ client, focus = null }: Props) {
@@ -213,6 +215,9 @@ export function ClientSettingsTab({ client, focus = null }: Props) {
 
       {/* Engine v1: «Cliente en Engine» (enlazar, crear, desenlazar). */}
       <ClientEngineLinkCard client={client} />
+
+      {/* Fichas de Google Business: las usa la pestaña Métricas. */}
+      <ClientGbpCard client={client} />
 
       {/* Cuenta de Bing de su web: la usa la tarjeta Bing de Control SEO. */}
       <ClientBingCard clientId={client.id} />

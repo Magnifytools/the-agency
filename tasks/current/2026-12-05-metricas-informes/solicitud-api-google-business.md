@@ -40,14 +40,30 @@ Fuentes: <https://developers.google.com/my-business/content/prereqs>,
   > with third parties. Expected volume: a few dozen locations, one daily sync
   > per location.
 
-## Después de la aprobación (para la fase 2)
+## Historial
 
-1. Activar en el proyecto: Business Profile Performance API, My Business Account
-   Management API y My Business Business Information API.
+- 6 dic 2026: enviada con la cuenta proyectos.seo@sietepar.com, ficha «Cigarral De
+  Caravantes», web `https://magnify.ing` → caso 9-7495000042123.
+- 8 dic 2026: **rechazada**: la web del formulario tiene que ser EXACTAMENTE la que
+  muestra la ficha. Reenviada el mismo día con la misma cuenta y ficha y web
+  `http://www.cigarraldecaravantes.com/` (tal cual en el editor de la ficha) →
+  caso 8-4477000041428 (7–10 días laborables). Google pide no abrir más casos
+  para el mismo proyecto. La respuesta llega al correo de proyectos.seo@sietepar.com
+  (no es Gmail; David la lee fuera).
+- 10 dic 2026: **aprobada** (caso 8-4477000041428, proyecto 727678083584, cuota de
+  300 peticiones/min). Activadas el mismo día en `agency-492805` las tres APIs (My
+  Business Account Management, My Business Business Information y Business Profile
+  Performance) y comprobada la cuota. Integración construida en la PR
+  `feat/google-business` (ver «Google Business Profile» en `CLAUDE.md`).
+
+## Después de la aprobación
+
+1. ~~Activar en el proyecto las tres APIs~~ (hecho el 10 dic 2026).
 2. Añadir el permiso `https://www.googleapis.com/auth/business.manage` a la
-   pantalla de consentimiento. Es un permiso sensible: actualiza la solicitud de
-   verificación de OAuth y hay que contarlo en `/privacidad` y `/acerca` en el
-   mismo PR (regla del proyecto).
-3. Reconectar la cuenta de Google que gestiona las fichas (Ajustes → Search Console).
-4. Construir: elegir la ficha en Ajustes del cliente, job diario de métricas de
-   la ficha y su bloque en la pestaña Métricas y en el informe mensual local.
+   pantalla de consentimiento («Acceso a los datos»). Es un permiso sensible:
+   actualiza la solicitud de verificación de OAuth. `/privacidad` y `/acerca` ya lo
+   cuentan en la PR. Pendiente: hacerlo al desplegar, con el visto bueno de David.
+3. Conectar la cuenta que gestiona las fichas en Ajustes → **Google Business
+   Profile** (es una conexión aparte de Search Console).
+4. Enlazar la ficha en Ajustes de cada cliente («Ficha de Google Business»):
+   Cigarral de Caravantes tiene dos (hotel y restaurante).

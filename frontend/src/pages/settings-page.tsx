@@ -12,6 +12,7 @@ import { JobRuntimeStatusPanel } from "@/components/job-runtime-status"
 import { OperationalUsagePanel } from "@/components/admin/operational-usage"
 import { SearchConsoleSection } from "@/components/settings/search-console-section"
 import { Ga4Section } from "@/components/settings/ga4-section"
+import { GoogleBusinessSection } from "@/components/settings/google-business-section"
 import { ExtensionSection } from "@/components/settings/extension-section"
 import { BlocksCalendarCheckbox, CalendarBlocksPanel } from "@/components/settings/calendar-blocks-panel"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
@@ -563,6 +564,7 @@ export default function SettingsPage() {
 
       {isAdmin && <SearchConsoleSection />}
       {isAdmin && <Ga4Section />}
+      {isAdmin && <GoogleBusinessSection />}
 
       {/* Holiday management — admin only */}
       {isAdmin && (

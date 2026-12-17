@@ -16,6 +16,7 @@ vi.mock("@/lib/api", () => ({
   holidaysApi: { list: api.holidays, create: vi.fn(), delete: api.deleteHoliday },
   calendarApi: { getStatus: vi.fn().mockResolvedValue({ connected: false }), getAuthUrl: vi.fn(), disconnect: vi.fn(), sync: vi.fn() },
   gscApi: { getStatus: vi.fn().mockResolvedValue({ configured: true, connections: [], sites: [] }), getAuthUrl: vi.fn(), disconnect: vi.fn(), sync: vi.fn(), listSites: vi.fn() },
+  gbpApi: { getStatus: vi.fn().mockResolvedValue({ configured: true, connections: [], locations: [] }), getAuthUrl: vi.fn(), disconnect: vi.fn(), sync: vi.fn() },
   ga4Api: { getStatus: vi.fn().mockResolvedValue({ configured: true, properties: [] }), sync: vi.fn() },
   extensionApi: { info: vi.fn().mockResolvedValue({ version: "2.2.7", filename: "the-agency-extension-v2.2.7.zip", download_url: "/api/extension/download", released_on: null, releases: [] }) },
 }))
