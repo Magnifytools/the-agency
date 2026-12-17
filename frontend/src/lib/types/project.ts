@@ -36,10 +36,32 @@ export interface PhaseCreateInput {
   owner_id?: number | null
   show_in_week?: boolean
   task_titles?: string[]
+  /** Tareas con responsable y estimación (escritas en texto: "@ana", "(2h)"). */
+  tasks?: PhaseTaskSeed[]
   distribute_tasks?: boolean
 }
 
-export type PhaseUpdateInput = Partial<Omit<PhaseCreateInput, "task_titles" | "distribute_tasks">> & {
+export interface PhaseTaskSeed {
+  title: string
+  assigned_to?: number | null
+  estimated_minutes?: number | null
+}
+
+export interface PhaseTasksAddResult {
+  phase_id: number
+  created: number
+  scheduled: number
+  first_day: string | null
+  last_day: string | null
+}
+
+export interface RoadmapPlanResult {
+  phases: ProjectPhase[]
+  tasks_created: number
+  tasks_scheduled: number
+}
+
+export type PhaseUpdateInput = Partial<Omit<PhaseCreateInput, "task_titles" | "tasks" | "distribute_tasks">> & {
   status?: PhaseStatus
   order_index?: number
   /** Al cambiar las fechas, llevar sus tareas planificadas (de hoy en adelante). */

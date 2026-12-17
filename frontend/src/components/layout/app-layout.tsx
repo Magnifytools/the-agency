@@ -16,6 +16,7 @@ import { SearchPalette } from "@/components/layout/search-palette"
 import { QuickCaptureDialog } from "@/components/inbox/quick-capture-dialog"
 import { ShortcutsHelpModal } from "@/components/shortcuts/shortcuts-help-modal"
 import { OnboardingModal } from "@/components/layout/onboarding-modal"
+import { WhatsNewDialog } from "@/components/layout/whats-new-dialog"
 import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts"
 import { useUndo } from "@/hooks/use-undo"
 import { useMemo, useState, useCallback } from "react"
@@ -175,6 +176,7 @@ export function AppLayout() {
       <QuickCaptureDialog key={user?.id ?? "anonymous"} open={captureOpen} onOpenChange={setCaptureOpen} />
       <ShortcutsHelpModal open={isHelpOpen} onOpenChange={setIsHelpOpen} shortcuts={shortcuts} />
       {user?.onboarding_completed === false && <OnboardingModal />}
+      <WhatsNewDialog />
     </div>
   )
 }

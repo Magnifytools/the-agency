@@ -15,6 +15,7 @@ import { invalidateProjectChange } from "@/lib/query-keys"
 import { addCivilDays } from "@/lib/dates"
 import { useBusinessDate } from "@/hooks/use-business-date"
 import { DURATION_PRESETS, PHASE_COLORS, previewSpread, shortDay } from "@/lib/roadmap"
+import { parseTaskLines, taskSeed } from "@/lib/roadmap-plan"
 import { cn, getErrorMessage } from "@/lib/utils"
 
 export interface PhaseDialogProps {
@@ -66,10 +67,14 @@ function PhaseDialogForm({
   const dueValue = isMilestone ? (end || start) : end
   const startValue = isMilestone ? dueValue : start
   const datesInvalid = !isMilestone && !!start && !!end && end < start
-  const titles = useMemo(() => tasksText.split("\n").map((t) => t.trim()).filter(Boolean), [tasksText])
+  const { data: users } = useQuery({ queryKey: ["users-all"], queryFn: () => usersApi.listAll(), enabled: open })
+  const owners = (users ?? []).filter((u) => u.is_active || u.id === ownerId)
+  // Una tarea por línea; "@ana" la asigna y "(2h)" la estima.
+  const parsedTasks = useMemo(() => parseTaskLines(tasksText, (users ?? []).filter((u) => u.is_active)), [tasksText, users])
+  const titles = parsedTasks.tasks
   // Reparto previsto: lo calcula el servidor (festivos del responsable
   // incluidos); mientras llega, la estimación local sin festivos.
-  const wantsSpread = !editing && distribute && !isMilestone && titles.length > 0 && !!dueValue && !datesInvalid
+  const wantsSpread = distribute && !isMilestone && titles.length > 0 && !!dueValue && !datesInvalid
   const estimate = useMemo(
     () => (wantsSpread ? previewSpread(startValue || null, dueValue || null, titles.length, today) : []),
     [wantsSpread, startValue, dueValue, titles.length, today],
@@ -86,9 +91,6 @@ function PhaseDialogForm({
   // Al editar fechas: ¿se llevan sus tareas planificadas?
   const datesChanged = editing && (startValue !== day(phase?.start_date) || dueValue !== day(phase?.due_date))
   const [moveTasks, setMoveTasks] = useState(true)
-
-  const { data: users = [] } = useQuery({ queryKey: ["users-all"], queryFn: () => usersApi.listAll(), enabled: open })
-  const owners = users.filter((u) => u.is_active || u.id === ownerId)
 
   const done = async (message: string) => {
     await invalidateProjectChange(queryClient, { clientId: clientId ?? undefined })
@@ -108,25 +110,35 @@ function PhaseDialogForm({
         show_in_week: showInWeek,
         description: description.trim() || null,
       }
-      if (phase) return projectsApi.updatePhase(phase.id, { ...common, status, move_tasks: datesChanged && moveTasks && canWriteTasks })
-      return projectsApi.createPhase(projectId, {
-        ...common,
-        task_titles: isMilestone ? [] : titles,
-        distribute_tasks: distribute,
-      })
+      const seeds = isMilestone ? [] : titles.map(taskSeed)
+      if (phase) {
+        const saved = await projectsApi.updatePhase(phase.id, { ...common, status, move_tasks: datesChanged && moveTasks && canWriteTasks })
+        // Las tareas nuevas, después: así se reparten en las fechas ya guardadas.
+        const added = seeds.length ? await projectsApi.addPhaseTasks(phase.id, { tasks: seeds, distribute }) : null
+        return { ...saved, tasks_created: added?.created ?? 0, tasks_scheduled: added?.scheduled ?? 0 }
+      }
+      return projectsApi.createPhase(projectId, { ...common, tasks: seeds, distribute_tasks: distribute })
     },
     onSuccess: (saved) => {
       const kind = isMilestone ? "Hito" : "Iniciativa"
+      const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`
       if (editing) {
         const moved = saved.tasks_moved ?? 0
-        return done(`${kind} guardad${isMilestone ? "o" : "a"}${moved ? ` · ${moved} tarea${moved === 1 ? "" : "s"} movida${moved === 1 ? "" : "s"}` : ""}`)
+        const added = saved.tasks_created ?? 0
+        return done(`${kind} guardad${isMilestone ? "o" : "a"}`
+          + (moved ? ` · ${plural(moved, "tarea")} movida${moved === 1 ? "" : "s"}` : "")
+          + (added ? ` · ${plural(added, "tarea")} nueva${added === 1 ? "" : "s"}` : ""))
       }
       const created = saved.tasks_created ?? 0
       const scheduled = saved.tasks_scheduled ?? 0
       const extra = created ? ` con ${created} tarea${created === 1 ? "" : "s"}${scheduled ? " planificadas en la Semana" : ""}` : ""
       return done(`${kind} cread${isMilestone ? "o" : "a"}${extra}`)
     },
-    onError: (error) => toast.error(getErrorMessage(error, "No se pudo guardar")),
+    onError: (error) => {
+      // Si se guardó la iniciativa pero fallaron las tareas, que se vea lo guardado.
+      if (editing) void invalidateProjectChange(queryClient, { clientId: clientId ?? undefined })
+      toast.error(getErrorMessage(error, "No se pudo guardar"))
+    },
   })
 
   const distributeNow = useMutation({
@@ -262,16 +274,25 @@ function PhaseDialogForm({
           </Select>
         </div>
 
-        {!editing && !isMilestone && canWriteTasks && (
+        {!isMilestone && canWriteTasks && !readOnly && (
           <div className="space-y-2 rounded-lg border border-border/70 bg-muted/20 p-3">
-            <Label htmlFor="phase-tasks">Tareas (opcional, una por línea)</Label>
+            <Label htmlFor="phase-tasks">{editing ? "Añadir tareas (una por línea)" : "Tareas (opcional, una por línea)"}</Label>
             <Textarea
               id="phase-tasks"
               rows={4}
               value={tasksText}
               onChange={(e) => setTasksText(e.target.value)}
-              placeholder={"Mapa de redirecciones\nSubir las 301\nRevisar errores en Search Console"}
+              placeholder={"Mapa de redirecciones @ana\nSubir las 301 (2h)\nRevisar errores en Search Console"}
             />
+            <p className="text-xs text-muted-foreground">
+              Opcional en cada línea: <span className="mono">@persona</span> para asignarla y <span className="mono">(2h)</span> o <span className="mono">(30 min)</span> para estimarla.
+              {titles.length > 0 && ` ${titles.length} tarea${titles.length === 1 ? "" : "s"}${titles.some((t) => t.who || t.estimated_minutes) ? `: ${titles.filter((t) => t.who).length} con persona, ${titles.filter((t) => t.estimated_minutes).length} con estimación` : ""}.`}
+            </p>
+            {parsedTasks.warnings.length > 0 && (
+              <ul role="status" className="space-y-0.5 text-xs text-amber-600 dark:text-amber-400">
+                {parsedTasks.warnings.map((w) => <li key={w}>{w}</li>)}
+              </ul>
+            )}
             {titles.length > 0 && (
               <label className="flex items-start gap-2 text-sm">
                 <input type="checkbox" className="mt-0.5" checked={distribute} onChange={(e) => setDistribute(e.target.checked)} />

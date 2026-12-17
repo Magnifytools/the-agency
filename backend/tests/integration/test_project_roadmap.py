@@ -3,7 +3,7 @@ from datetime import date, datetime
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from backend.db.models import (
     Client, PhaseType, Project, ProjectPhase, ProjectStatus, Task, TaskStatus, User, UserRole,
@@ -378,3 +378,68 @@ async def test_semana_por_persona(admin_client, db_session):
     assert {i["name"] for i in everyone} == {"Mía", "Con tarea mía", "De otro"}
     only_ana = (await admin_client.get("/api/projects/phases/calendar", params={**params, "assigned_to": ana.id})).json()
     assert {i["name"] for i in only_ana} == {"Mía", "Con tarea mía"}
+
+
+async def test_anadir_tareas_en_texto_a_una_iniciativa_existente(admin_client, db_session):
+    project = await _project(db_session)
+    owner = await _user(db_session)
+    other = await _user(db_session)
+    created = (await admin_client.post(f"/api/projects/{project.id}/phases", json={
+        "name": "Contenidos", "start_date": "2030-03-04", "due_date": "2030-03-15", "owner_id": owner.id,
+    })).json()
+    response = await admin_client.post(f"/api/projects/phases/{created['id']}/tasks", json={"tasks": [
+        {"title": "Artículo 1", "estimated_minutes": 120},
+        {"title": "Artículo 2", "assigned_to": other.id},
+    ]})
+    assert response.status_code == 201, response.text
+    assert response.json() == {"phase_id": created["id"], "created": 2, "scheduled": 2,
+                               "first_day": "2030-03-04", "last_day": "2030-03-11"}
+    tasks = (await db_session.execute(select(Task).where(Task.phase_id == created["id"]).order_by(Task.id))).scalars().all()
+    assert [(t.title, t.assigned_to, t.estimated_minutes) for t in tasks] == [
+        ("Artículo 1", owner.id, 120), ("Artículo 2", other.id, None),
+    ]
+
+    unscheduled = await admin_client.post(f"/api/projects/phases/{created['id']}/tasks",
+                                          json={"tasks": [{"title": "Sin día"}], "distribute": False})
+    assert unscheduled.json()["scheduled"] == 0
+    assert (await admin_client.post(f"/api/projects/phases/{created['id']}/tasks", json={"tasks": []})).status_code == 422
+
+
+async def test_pegar_plan_crea_todo_o_nada(admin_client, db_session):
+    project = await _project(db_session)
+    plan = {"phases": [
+        {"name": "Auditoría", "start_date": "2030-03-04", "due_date": "2030-03-15", "color": "blue",
+         "tasks": [{"title": "Crawl"}, {"title": "Core Web Vitals", "estimated_minutes": 60}]},
+        {"name": "Lanzamiento", "phase_type": "milestone", "due_date": "2030-03-20", "color": "red",
+         "tasks": [{"title": "Checklist de salida"}]},
+        {"name": "Migración", "start_date": "2030-03-18", "due_date": "2030-04-12"},
+    ]}
+    response = await admin_client.post(f"/api/projects/{project.id}/phases/plan", json=plan)
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert [p["name"] for p in body["phases"]] == ["Auditoría", "Lanzamiento", "Migración"]
+    assert [p["order_index"] for p in body["phases"]] == [0, 1, 2]
+    # Las del hito no se reparten (preparan la fecha).
+    assert (body["tasks_created"], body["tasks_scheduled"]) == (3, 2)
+    milestone_task = (await db_session.execute(
+        select(Task).where(Task.phase_id == body["phases"][1]["id"])
+    )).scalar_one()
+    assert milestone_task.scheduled_date is None
+
+    bad = dict(plan)
+    bad["phases"] = [plan["phases"][0], {"name": "Rota", "start_date": "2030-05-10", "due_date": "2030-05-01"}]
+    rejected = await admin_client.post(f"/api/projects/{project.id}/phases/plan", json=bad)
+    assert rejected.status_code == 422
+    count = await db_session.scalar(select(func.count()).select_from(ProjectPhase).where(ProjectPhase.project_id == project.id))
+    assert count == 3
+
+
+async def test_pegar_plan_con_tareas_pide_escritura_en_tareas(make_member_client, db_session):
+    project = await _project(db_session)
+    writer = await make_member_client([("projects", True, True), ("tasks", True, False)])
+    denied = await writer.post(f"/api/projects/{project.id}/phases/plan", json={"phases": [
+        {"name": "A", "start_date": "2030-03-04", "due_date": "2030-03-08", "tasks": [{"title": "t"}]},
+    ]})
+    assert denied.status_code == 403
+    ok = await writer.post(f"/api/projects/{project.id}/phases/plan", json={"phases": [{"name": "A", "due_date": "2030-03-08"}]})
+    assert ok.status_code == 201, ok.text
