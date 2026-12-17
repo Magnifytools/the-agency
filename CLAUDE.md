@@ -534,6 +534,91 @@ admin_users, admin_settings
 - Acciones secundarias de una fila: `components/ui/action-menu.tsx` (menú
   "Más", fijo para que no lo recorte la tabla).
 
+## Hoja de ruta del proyecto: iniciativas e hitos (16 dic 2026)
+- **Qué es**: en la ficha del proyecto (pestaña Tareas, arriba) la tarjeta
+  "Hoja de ruta" (`components/projects/project-roadmap.tsx`). Son las fases de
+  siempre (`project_phases`): **iniciativa** = `phase_type` standard (inicio-fin,
+  barra) e **hito** = `milestone` (un solo día, rombo; el servidor iguala inicio y
+  fin). Las fases de plantillas salen igual.
+- **Personalizar** (migración `project_phase_roadmap_v1`): `color` (paleta
+  cerrada de 9, `ck_project_phases_color`; NULL = color por estado; gemelos en
+  `schemas/project.py` y `lib/roadmap.ts`), `owner_id` (responsable; FK con
+  `ON DELETE SET NULL`) y `show_in_week` (DEFAULT true). Formulario único
+  `phase-dialog.tsx`: tipo, nombre, fechas con atajos de duración, color,
+  responsable; "Más opciones": Semana, estado y notas. Sin permiso de escritura
+  en proyectos se abre en sólo lectura.
+- **Gantt editable** (`roadmap-timeline.tsx`): arrastrar la barra mueve las dos
+  fechas, los bordes cambian inicio o fin (nunca se cruzan), clic = editar.
+  Guarda con `PUT /api/projects/phases/{id}`, que ahora valida fin ≥ inicio con
+  los valores finales ANTES de tocar la fila. **Las tareas van con ella**
+  (`move_tasks`, true por defecto; pide escritura en `tasks`; el formulario lo
+  ofrece al cambiar fechas): las abiertas planificadas de hoy en adelante se
+  mueven los mismos días si se mueve entera (a laborable: hacia delante o atrás
+  según el sentido) y, si se estira o acorta, las que quedan fuera entran por el
+  borde más cercano (`shift_phase_tasks`). Nunca a un día pasado; las pasadas y
+  las sin día no se tocan. En un hito sólo se desplazan. No toca fechas límite. Reabrir (estado ≠ completada)
+  borra `completed_at`. El Gantt de "Trabajo del proyecto" usa el color de la
+  fase y la Planificada de cada tarea (`scheduled_date ?? start_date`).
+- **Tareas con la iniciativa**: `POST /api/projects/{id}/phases` admite
+  `task_titles` (≤ 50) y `distribute_tasks` (true por defecto). Se crean con
+  `create_task` (mismas validaciones; pide escritura en `tasks` ANTES de crear
+  nada; todo o nada), responsable = el de la iniciativa o, sin él, el del
+  proyecto. **Reparto** (`services/project_roadmap.py`, gemelo `lib/roadmap.ts`
+  con los mismos casos): días laborables de la iniciativa desde hoy (nunca en el
+  pasado; sin festivos de quien recibe las tareas: el responsable de la
+  iniciativa o, sin él, el del proyecto), uniforme, la primera el primer día.
+  El formulario enseña el reparto exacto con
+  `GET /api/projects/{id}/phases/spread-preview` (mismo cálculo, sin escribir;
+  la estimación local sin festivos sólo mientras llega). Con
+  fecha de hoy pasan a En curso como cualquier Planificada. Si la iniciativa ya
+  terminó, 422. Después: `POST /api/projects/phases/{id}/distribute`
+  (`include_scheduled` false = sólo las abiertas sin día; nunca hechas, en espera,
+  retiradas ni plantillas recurrentes; botón "Repartir" del formulario).
+- **Semana de Tareas**: `GET /api/projects/phases/calendar?date_from&date_to`
+  (≤ 92 días, lectura de `projects`): fases con fecha de fin y `show_in_week` de
+  proyectos en planificación, activos o pausados que tocan el tramo, con
+  cliente, responsable y tareas abiertas/total. `week-roadmap-strip.tsx` las
+  pinta sobre los 5 días (barras con ‹ › si siguen antes o después; hitos en su
+  día; en móvil, lista); cada una enlaza al proyecto. Plegable, recordado en
+  `localStorage` (`agency.week.roadmap.hidden`). Sigue el filtro de persona de
+  Tareas (`assigned_to`): las que lleva (responsable de la iniciativa o, sin él,
+  del proyecto) o donde tiene una tarea abierta. Sin persona, todo el equipo.
+- **Tareas en texto** (17 dic 2026): en el formulario, una por línea; `@ana`
+  asigna (nombre corto, nombre de pila o completo, sin acentos; si no casa con
+  una sola persona activa, avisa y queda sin asignar) y `(2h)`, `(1h30)`,
+  `(30 min)` estiman. Viajan como `tasks: [{title, assigned_to, estimated_minutes}]`
+  (`PhaseTaskSeed`; `task_titles` sigue valiendo; ≤ 50 entre las dos). Al
+  **editar** una iniciativa, "Añadir tareas": primero se guarda la fase y luego
+  `POST /api/projects/phases/{id}/tasks` (`{tasks, distribute}`, escritura de
+  `tasks`), repartidas por lo que le queda desde hoy.
+- **Pegar plan** (`paste-plan-dialog.tsx`, botón de la tarjeta): el texto se
+  interpreta EN EL NAVEGADOR (`lib/roadmap-plan.ts`, `parsePlan`) con vista
+  previa y avisos por línea; no se crea nada hasta confirmar. Gramática:
+  encabezado = iniciativa (quita `#`, numeración y `:`), `-`/`*`/`•`/sangría =
+  tarea de la de arriba, `◆` o `Hito:` = hito. Fechas `15 ene`, `15 de enero
+  2027`, `15/01`, ISO; dos = rango; una con `hasta`/`antes de`/`para el` = sólo
+  fin; sin año, el del inicio del plan o el siguiente si queda > 90 días atrás.
+  Duración `(2 semanas)`, `3 días` (laborables), `1 mes`. Sin fechas: 2 semanas,
+  una detrás de otra en laborables desde "empieza el" (por defecto, el primer
+  laborable tras lo que ya hay, hoy o el inicio del proyecto). Hito sin fecha =
+  fin de la iniciativa anterior. Colores en ciclo; hitos en rojo. Se envía a
+  `POST /api/projects/{id}/phases/plan` (`RoadmapPlanCreate`: ≤ 30 fases y
+  ≤ 300 tareas; cada fase se valida como un `POST /phases`; todo o nada). Una
+  iniciativa que ya terminó se crea con sus tareas sin día (si no, 422 y no se
+  crearía nada). Sin escritura de `tasks`, sólo fases. Fuera: IA (fase 3 sin
+  aprobar).
+
+## Novedades de la app (aviso al entrar, 17 dic 2026)
+- `components/layout/whats-new-dialog.tsx` (en `AppLayout`): al entrar, cada
+  persona ve UNA vez la novedad más reciente que no ha visto y que puede leer
+  (`module` opcional). Lo visto va en `users.preferences.news_seen` (PUT del
+  propio usuario; sin migración), así que no se repite en otro navegador. No
+  sale mientras el perfil está por completar. Un fallo al guardarlo no avisa:
+  vuelve a salir la próxima vez.
+- **Para anunciar algo**: añade una entrada AL PRINCIPIO de `APP_NEWS` en
+  `lib/app-news.ts` con un `id` nuevo, en el mismo PR que lo publica. Textos
+  para el equipo, sin jerga. Las anteriores no se vuelven a enseñar.
+
 ## Glosario de la interfaz
 - **Anotar** (capturar) y **Por aclarar** (la lista; ruta `/inbox`).
 - **Cierre del día** (`/dailys`) frente a **resumen** (lo que recibe el cliente).

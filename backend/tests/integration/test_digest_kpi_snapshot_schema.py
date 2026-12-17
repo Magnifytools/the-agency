@@ -29,8 +29,10 @@ async def published_previous(engine):
         await conn.execute(text("CREATE UNIQUE INDEX uq_time_entries_active_timer ON time_entries(user_id) WHERE minutes IS NULL"))
 
 
-def test_esta_en_el_plan():
-    assert MIGRATION in deployment_schema.MIGRATIONS
+def test_va_despues_del_tipo_de_informe():
+    from backend.startup.client_report_profile_schema import MIGRATION as CLIENT_REPORT_PROFILE
+    migrations = deployment_schema.MIGRATIONS
+    assert migrations.index(MIGRATION) == migrations.index(CLIENT_REPORT_PROFILE) + 1
     assert MIGRATION.version == "20261206_digest_kpi_snapshot_v1"
 
 

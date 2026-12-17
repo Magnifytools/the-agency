@@ -1,0 +1,18 @@
+{
+  "version": "20261216_project_phase_roadmap_v1",
+  "statements": [
+    "ALTER TABLE project_phases ADD COLUMN IF NOT EXISTS color VARCHAR(20)",
+    "ALTER TABLE project_phases ADD COLUMN IF NOT EXISTS owner_id INTEGER REFERENCES users(id) ON DELETE SET NULL",
+    "ALTER TABLE project_phases ADD COLUMN IF NOT EXISTS show_in_week BOOLEAN NOT NULL DEFAULT true",
+    "CREATE INDEX IF NOT EXISTS ix_project_phases_owner_id ON project_phases (owner_id)",
+    "CREATE INDEX IF NOT EXISTS ix_project_phases_due_date ON project_phases (due_date)",
+    "DO $$ BEGIN\n IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='public.project_phases'::regclass AND conname='ck_project_phases_color') THEN\n  ALTER TABLE project_phases ADD CONSTRAINT ck_project_phases_color CHECK (color IS NULL OR color IN ('slate','blue','green','amber','orange','red','purple','pink','teal'));\n END IF;\nEND $$"
+  ],
+  "columns": {
+    "color": ["varchar", true, 20],
+    "owner_id": ["int4", true, null],
+    "show_in_week": ["bool", false, null]
+  },
+  "indexes": ["ix_project_phases_owner_id", "ix_project_phases_due_date"],
+  "checks": ["ck_project_phases_color"]
+}

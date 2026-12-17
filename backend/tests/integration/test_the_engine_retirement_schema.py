@@ -35,6 +35,8 @@ LATER = {("clients", "report_profile")}
 LATER_TABLES = {("digest_kpi_snapshots", c) for c in ("digest_id", "site_url", "payload", "computed_at")} | {
     (table, column) for table, cols in GOOGLE_BUSINESS_CONTRACT["columns"].items() for column in cols
 }
+# Hoja de ruta (project_phase_roadmap_v1): columnas nuevas en project_phases.
+LATER_TABLES |= {("project_phases", c) for c in ("color", "owner_id", "show_in_week")}
 
 
 async def reset(engine):

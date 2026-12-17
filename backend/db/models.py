@@ -521,6 +521,12 @@ class Project(UTCTimestampMixin, Base):
 
 class ProjectPhase(TimestampMixin, Base):
     __tablename__ = "project_phases"
+    __table_args__ = (
+        CheckConstraint(
+            "color IS NULL OR color IN ('slate','blue','green','amber','orange','red','purple','pink','teal')",
+            name="ck_project_phases_color",
+        ),
+    )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     name = Column(String(100), nullable=False)
@@ -528,14 +534,22 @@ class ProjectPhase(TimestampMixin, Base):
     order_index = Column(Integer, nullable=False, default=0)
     phase_type = Column(Enum(PhaseType), nullable=False, default=PhaseType.standard)
     start_date = Column(DateTime, nullable=True)
-    due_date = Column(DateTime, nullable=True)
+    due_date = Column(DateTime, nullable=True, index=True)
     completed_at = Column(DateTime, nullable=True)
     status = Column(Enum(PhaseStatus), nullable=False, default=PhaseStatus.pending)
+    # Hoja de ruta (migración ``project_phase_roadmap_v1``): en la interfaz una
+    # fase es una "iniciativa" (inicio-fin) o un "hito" (``phase_type`` milestone,
+    # un solo día). Color de la paleta (NULL = por estado), responsable (recibe
+    # las tareas creadas con ella) y si sale en la Semana de Tareas.
+    color = Column(String(20), nullable=True)
+    owner_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    show_in_week = Column(Boolean, nullable=False, default=True, server_default="true")
 
     project_id = Column(Integer, ForeignKey("projects.id"), nullable=False, index=True)
 
     project = relationship("Project", back_populates="phases", lazy="selectin")
     tasks = relationship("Task", back_populates="phase", lazy="selectin")
+    owner = relationship("User", lazy="selectin", foreign_keys=[owner_id])
 
 
 # ═══════════════════════════════════════════════════════════════
