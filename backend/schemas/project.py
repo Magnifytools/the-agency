@@ -20,6 +20,21 @@ def _check_phase_dates(start: Optional[datetime], due: Optional[datetime]) -> No
         raise ValueError("La fecha de fin no puede ser anterior a la de inicio")
 
 
+class PhaseTaskSeed(BaseModel):
+    """Una tarea escrita en texto (una línea) para una iniciativa."""
+    title: str = Field(min_length=1, max_length=255)
+    assigned_to: Optional[int] = None  # None = el responsable de la iniciativa (o del proyecto)
+    estimated_minutes: Optional[int] = Field(default=None, ge=1, le=2400)
+
+    @field_validator("title")
+    @classmethod
+    def _strip(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("La tarea necesita un título")
+        return value
+
+
 class ProjectPhaseCreate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     description: Optional[str] = None
@@ -33,6 +48,8 @@ class ProjectPhaseCreate(BaseModel):
     # Tareas que nacen con la iniciativa (una por título) y si se reparten por
     # los días laborables que dura.
     task_titles: list[str] = Field(default_factory=list, max_length=MAX_PHASE_TASKS)
+    # Igual que ``task_titles`` pero con responsable y estimación por tarea.
+    tasks: list[PhaseTaskSeed] = Field(default_factory=list, max_length=MAX_PHASE_TASKS)
     distribute_tasks: bool = True
 
     @field_validator("name")
@@ -57,7 +74,12 @@ class ProjectPhaseCreate(BaseModel):
             day = self.due_date or self.start_date
             self.start_date = self.due_date = day
         _check_phase_dates(self.start_date, self.due_date)
+        if len(self.task_titles) + len(self.tasks) > MAX_PHASE_TASKS:
+            raise ValueError(f"Como mucho {MAX_PHASE_TASKS} tareas por iniciativa")
         return self
+
+    def task_seeds(self) -> list[PhaseTaskSeed]:
+        return [PhaseTaskSeed(title=t) for t in self.task_titles] + list(self.tasks)
 
 
 class ProjectPhaseUpdate(BaseModel):
@@ -103,6 +125,42 @@ class ProjectPhaseResponse(BaseModel):
     tasks_moved: Optional[int] = None
 
     model_config = {"from_attributes": True}
+
+
+class PhaseTasksAdd(BaseModel):
+    """Tareas nuevas (en texto) para una iniciativa que ya existe."""
+    tasks: list[PhaseTaskSeed] = Field(min_length=1, max_length=MAX_PHASE_TASKS)
+    # Repartirlas por los días laborables que le quedan (desde hoy).
+    distribute: bool = True
+
+
+class PhaseTasksAddResponse(BaseModel):
+    phase_id: int
+    created: int
+    scheduled: int
+    first_day: Optional[date] = None
+    last_day: Optional[date] = None
+
+
+MAX_PLAN_PHASES = 30
+MAX_PLAN_TASKS = 300
+
+
+class RoadmapPlanCreate(BaseModel):
+    """"Pegar plan": varias iniciativas e hitos con sus tareas, de una vez."""
+    phases: list[ProjectPhaseCreate] = Field(min_length=1, max_length=MAX_PLAN_PHASES)
+
+    @model_validator(mode="after")
+    def _limit(self):
+        if sum(len(p.task_seeds()) for p in self.phases) > MAX_PLAN_TASKS:
+            raise ValueError(f"Como mucho {MAX_PLAN_TASKS} tareas por plan")
+        return self
+
+
+class RoadmapPlanResponse(BaseModel):
+    phases: list[ProjectPhaseResponse]
+    tasks_created: int
+    tasks_scheduled: int
 
 
 class PhaseDistributeRequest(BaseModel):

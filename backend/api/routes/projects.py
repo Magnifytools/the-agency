@@ -26,6 +26,11 @@ from backend.schemas.project import (
     RoadmapItemResponse,
     SpreadPreviewResponse,
     MAX_PHASE_TASKS,
+    PhaseTaskSeed,
+    PhaseTasksAdd,
+    PhaseTasksAddResponse,
+    RoadmapPlanCreate,
+    RoadmapPlanResponse,
     PROJECT_TEMPLATES,
     TemplateCreate,
     TemplateUpdate,
@@ -1109,34 +1114,54 @@ async def roadmap_calendar(
     return items
 
 
-@router.post("/{project_id}/phases", response_model=ProjectPhaseResponse, status_code=status.HTTP_201_CREATED)
-async def create_phase(
-    project_id: int,
-    body: ProjectPhaseCreate,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_module("projects", write=True)),
-):
-    """Crea una iniciativa o hito y, si se piden, sus tareas (repartidas por
-    los días laborables que dura). Todo o nada, en una transacción."""
+async def _project_row(db: AsyncSession, project_id: int):
     # Sólo las columnas: sin cargar (ni vaciar) las relaciones del proyecto.
     project = (await db.execute(
         select(Project.id, Project.client_id, Project.owner_id).where(Project.id == project_id)
     )).one_or_none()
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
+    return project
+
+
+async def _add_phase_tasks(
+    db: AsyncSession, phase: ProjectPhase, project, seeds: list[PhaseTaskSeed], *,
+    distribute: bool, actor: User,
+) -> tuple[int, int, list[date]]:
+    """Crea ``seeds`` en la fase (sin commit). Con ``distribute`` (y no siendo
+    un hito) las reparte por los días laborables que le quedan desde hoy.
+    Responsable por defecto: el de la fase o, sin él, el del proyecto."""
+    if not seeds:
+        return 0, 0, []
+    days: list[date] = []
+    if distribute and phase.phase_type != PhaseType.milestone:
+        owner = await roadmap_owner(db, phase.owner_id, project.id)
+        days = spread_days(await plannable_days(db, phase, owner), len(seeds))
+    default_owner = phase.owner_id if phase.owner_id is not None else project.owner_id
+    for index, seed in enumerate(seeds):
+        data = {
+            "title": seed.title,
+            "project_id": project.id,
+            "phase_id": phase.id,
+            "client_id": project.client_id,
+            "assigned_to": seed.assigned_to if seed.assigned_to is not None else default_owner,
+        }
+        if seed.estimated_minutes is not None:
+            data["estimated_minutes"] = seed.estimated_minutes
+        if days:
+            data["scheduled_date"] = days[index]
+        await create_task_write(db, data, actor=actor)
+    return len(seeds), len(days), days
+
+
+async def _create_phase_with_tasks(
+    db: AsyncSession, project, body: ProjectPhaseCreate, *, order_index: int, actor: User,
+) -> tuple[ProjectPhase, int, int]:
+    """Una fase y sus tareas, sin commit (lo hace quien llama: todo o nada)."""
     await validate_project_owner(db, body.owner_id)
-    if body.task_titles and body.distribute_tasks and body.due_date is None:
-        raise HTTPException(422, "Pon fecha de fin para repartir las tareas")
-
-    if body.task_titles:
-        # Antes de escribir nada: crear tareas pide escritura en tareas.
-        await require_current_write(db, current_user, {"tasks"})
-
-    order_index = body.order_index
-    if order_index is None:
-        order_index = (await db.scalar(
-            select(func.coalesce(func.max(ProjectPhase.order_index) + 1, 0)).where(ProjectPhase.project_id == project_id)
-        )) or 0
+    seeds = body.task_seeds()
+    if seeds and body.distribute_tasks and body.phase_type != "milestone" and body.due_date is None:
+        raise HTTPException(422, f"«{body.name}»: pon fecha de fin para repartir las tareas")
     phase = ProjectPhase(
         name=body.name,
         description=body.description,
@@ -1147,39 +1172,112 @@ async def create_phase(
         color=body.color,
         owner_id=body.owner_id,
         show_in_week=body.show_in_week,
-        project_id=project_id,
+        project_id=project.id,
     )
-    days: list[date] = []
-    if body.task_titles and body.distribute_tasks:
-        owner = await roadmap_owner(db, body.owner_id, project_id)
-        days = spread_days(await plannable_days(db, phase, owner), len(body.task_titles))
+    db.add(phase)
+    await db.flush()
+    created, scheduled, _ = await _add_phase_tasks(
+        db, phase, project, seeds, distribute=body.distribute_tasks, actor=actor,
+    )
+    return phase, created, scheduled
 
-    created = scheduled = 0
+
+async def _next_order_index(db: AsyncSession, project_id: int) -> int:
+    return (await db.scalar(
+        select(func.coalesce(func.max(ProjectPhase.order_index) + 1, 0)).where(ProjectPhase.project_id == project_id)
+    )) or 0
+
+
+@router.post("/{project_id}/phases", response_model=ProjectPhaseResponse, status_code=status.HTTP_201_CREATED)
+async def create_phase(
+    project_id: int,
+    body: ProjectPhaseCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_module("projects", write=True)),
+):
+    """Crea una iniciativa o hito y, si se piden, sus tareas (repartidas por
+    los días laborables que dura). Todo o nada, en una transacción."""
+    project = await _project_row(db, project_id)
+    if body.task_seeds():
+        # Antes de escribir nada: crear tareas pide escritura en tareas.
+        await require_current_write(db, current_user, {"tasks"})
+    order_index = body.order_index if body.order_index is not None else await _next_order_index(db, project_id)
     try:
-        db.add(phase)
-        await db.flush()
-        for index, title in enumerate(body.task_titles):
-            data = {
-                "title": title,
-                "project_id": project_id,
-                "phase_id": phase.id,
-                "client_id": project.client_id,
-                "assigned_to": body.owner_id if body.owner_id is not None else project.owner_id,
-            }
-            if days:
-                data["scheduled_date"] = days[index]
-                scheduled += 1
-            await create_task_write(db, data, actor=current_user)
-            created += 1
+        phase, created, scheduled = await _create_phase_with_tasks(
+            db, project, body, order_index=order_index, actor=current_user,
+        )
     except Exception:
         await db.rollback()
         raise
-
     await db.commit()
     log_audit(current_user.id, "create", "project_phase", phase.id,
               details=f"project={project_id} type={body.phase_type} tasks={created}")
     return phase_response(await _phase_with_owner(db, phase.id),
                           tasks_created=created, tasks_scheduled=scheduled)
+
+
+@router.post("/{project_id}/phases/plan", response_model=RoadmapPlanResponse, status_code=status.HTTP_201_CREATED)
+async def create_roadmap_plan(
+    project_id: int,
+    body: RoadmapPlanCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_module("projects", write=True)),
+):
+    """"Pegar plan": varias iniciativas e hitos con sus tareas de una vez.
+    El texto se interpreta en el navegador (con vista previa); aquí llega ya
+    estructurado y se valida como si se creara cada una. Todo o nada."""
+    project = await _project_row(db, project_id)
+    if any(p.task_seeds() for p in body.phases):
+        await require_current_write(db, current_user, {"tasks"})
+    order_index = await _next_order_index(db, project_id)
+    created_ids: list[int] = []
+    tasks_created = tasks_scheduled = 0
+    try:
+        for offset, item in enumerate(body.phases):
+            phase, created, scheduled = await _create_phase_with_tasks(
+                db, project, item, order_index=order_index + offset, actor=current_user,
+            )
+            created_ids.append(phase.id)
+            tasks_created += created
+            tasks_scheduled += scheduled
+    except Exception:
+        await db.rollback()
+        raise
+    await db.commit()
+    log_audit(current_user.id, "create", "project_phase_plan", project_id,
+              details=f"phases={len(created_ids)} tasks={tasks_created}")
+    return RoadmapPlanResponse(
+        phases=[phase_response(await _phase_with_owner(db, pid)) for pid in created_ids],
+        tasks_created=tasks_created,
+        tasks_scheduled=tasks_scheduled,
+    )
+
+
+@router.post("/phases/{phase_id}/tasks", response_model=PhaseTasksAddResponse, status_code=status.HTTP_201_CREATED)
+async def add_phase_tasks(
+    phase_id: int,
+    body: PhaseTasksAdd,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_module("projects", write=True)),
+):
+    """Tareas nuevas (una por línea) para una iniciativa que ya existe; con
+    ``distribute``, repartidas por los días laborables que le quedan."""
+    phase = await _load_phase(db, phase_id, lock=True)
+    project = await _project_row(db, phase.project_id)
+    await require_current_write(db, current_user, {"tasks"})
+    try:
+        created, scheduled, days = await _add_phase_tasks(
+            db, phase, project, body.tasks, distribute=body.distribute, actor=current_user,
+        )
+    except Exception:
+        await db.rollback()
+        raise
+    await db.commit()
+    log_audit(current_user.id, "add_tasks", "project_phase", phase_id, details=f"tasks={created}")
+    return PhaseTasksAddResponse(
+        phase_id=phase_id, created=created, scheduled=scheduled,
+        first_day=days[0] if days else None, last_day=days[-1] if days else None,
+    )
 
 
 @router.put("/phases/{phase_id}", response_model=ProjectPhaseResponse)

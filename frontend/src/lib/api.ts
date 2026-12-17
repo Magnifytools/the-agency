@@ -101,6 +101,9 @@ import type {
   ProjectPhase,
   PhaseCreateInput,
   PhaseUpdateInput,
+  PhaseTaskSeed,
+  PhaseTasksAddResult,
+  RoadmapPlanResult,
   RoadmapItem,
   Communication,
   CommunicationCreate,
@@ -631,6 +634,11 @@ export const projectsApi = {
   updatePhase: (phase_id: number, data: PhaseUpdateInput) =>
     api.put<ProjectPhase>(`/projects/phases/${phase_id}`, data).then((r) => r.data),
   deletePhase: (phase_id: number) => api.delete(`/projects/phases/${phase_id}`).then((r) => r.data),
+  addPhaseTasks: (phase_id: number, data: { tasks: PhaseTaskSeed[]; distribute?: boolean }) =>
+    api.post<PhaseTasksAddResult>(`/projects/phases/${phase_id}/tasks`, data).then((r) => r.data),
+  /** "Pegar plan": todas las iniciativas, hitos y tareas en una sola transacción. */
+  createPlan: (project_id: number, phases: PhaseCreateInput[]) =>
+    api.post<RoadmapPlanResult>(`/projects/${project_id}/phases/plan`, { phases }).then((r) => r.data),
   distributePhase: (phase_id: number, include_scheduled = false) =>
     api.post<{ phase_id: number; scheduled: number; first_day: string | null; last_day: string | null }>(
       `/projects/phases/${phase_id}/distribute`, { include_scheduled },

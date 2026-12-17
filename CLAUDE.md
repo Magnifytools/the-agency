@@ -583,6 +583,30 @@ admin_users, admin_settings
   `localStorage` (`agency.week.roadmap.hidden`). Sigue el filtro de persona de
   Tareas (`assigned_to`): las que lleva (responsable de la iniciativa o, sin él,
   del proyecto) o donde tiene una tarea abierta. Sin persona, todo el equipo.
+- **Tareas en texto** (17 dic 2026): en el formulario, una por línea; `@ana`
+  asigna (nombre corto, nombre de pila o completo, sin acentos; si no casa con
+  una sola persona activa, avisa y queda sin asignar) y `(2h)`, `(1h30)`,
+  `(30 min)` estiman. Viajan como `tasks: [{title, assigned_to, estimated_minutes}]`
+  (`PhaseTaskSeed`; `task_titles` sigue valiendo; ≤ 50 entre las dos). Al
+  **editar** una iniciativa, "Añadir tareas": primero se guarda la fase y luego
+  `POST /api/projects/phases/{id}/tasks` (`{tasks, distribute}`, escritura de
+  `tasks`), repartidas por lo que le queda desde hoy.
+- **Pegar plan** (`paste-plan-dialog.tsx`, botón de la tarjeta): el texto se
+  interpreta EN EL NAVEGADOR (`lib/roadmap-plan.ts`, `parsePlan`) con vista
+  previa y avisos por línea; no se crea nada hasta confirmar. Gramática:
+  encabezado = iniciativa (quita `#`, numeración y `:`), `-`/`*`/`•`/sangría =
+  tarea de la de arriba, `◆` o `Hito:` = hito. Fechas `15 ene`, `15 de enero
+  2027`, `15/01`, ISO; dos = rango; una con `hasta`/`antes de`/`para el` = sólo
+  fin; sin año, el del inicio del plan o el siguiente si queda > 90 días atrás.
+  Duración `(2 semanas)`, `3 días` (laborables), `1 mes`. Sin fechas: 2 semanas,
+  una detrás de otra en laborables desde "empieza el" (por defecto, el primer
+  laborable tras lo que ya hay, hoy o el inicio del proyecto). Hito sin fecha =
+  fin de la iniciativa anterior. Colores en ciclo; hitos en rojo. Se envía a
+  `POST /api/projects/{id}/phases/plan` (`RoadmapPlanCreate`: ≤ 30 fases y
+  ≤ 300 tareas; cada fase se valida como un `POST /phases`; todo o nada). Una
+  iniciativa que ya terminó se crea con sus tareas sin día (si no, 422 y no se
+  crearía nada). Sin escritura de `tasks`, sólo fases. Fuera: IA (fase 3 sin
+  aprobar).
 
 ## Glosario de la interfaz
 - **Anotar** (capturar) y **Por aclarar** (la lista; ruta `/inbox`).

@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
-import { Diamond, GanttChartSquare, Map as MapIcon } from "lucide-react"
+import { ClipboardPaste, Diamond, GanttChartSquare, Map as MapIcon } from "lucide-react"
 import type { PhaseType, Project, ProjectPhase } from "@/lib/types"
 import type { ProjectTasksResponse } from "@/lib/project-work"
 import { projectsApi } from "@/lib/api"
@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { invalidateProjectChange } from "@/lib/query-keys"
 import { getErrorMessage } from "@/lib/utils"
 import { PhaseDialog } from "./phase-dialog"
+import { PastePlanDialog } from "./paste-plan-dialog"
 import { RoadmapTimeline, type RoadmapProgress } from "./roadmap-timeline"
 
 interface Props {
@@ -25,6 +26,7 @@ type DialogState = { phase: ProjectPhase | null; type: PhaseType } | null
 export function ProjectRoadmap({ project, tasksData, canWrite, canWriteTasks }: Props) {
   const queryClient = useQueryClient()
   const [dialog, setDialog] = useState<DialogState>(null)
+  const [pastePlan, setPastePlan] = useState(false)
   const phases = useMemo(
     () => [...(project.phases ?? [])].sort((a, b) =>
       (a.start_date ?? a.due_date ?? "9999").localeCompare(b.start_date ?? b.due_date ?? "9999") || a.order_index - b.order_index),
@@ -70,7 +72,10 @@ export function ProjectRoadmap({ project, tasksData, canWrite, canWriteTasks }: 
           <p className="mt-1 text-xs text-muted-foreground">Iniciativas e hitos del proyecto. Salen también en Tareas → Semana.</p>
         </div>
         {canWrite && (
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" onClick={() => setPastePlan(true)} title="Escribe o pega el plan en texto y se crea todo de una vez">
+              <ClipboardPaste className="mr-1.5 h-3.5 w-3.5" /> Pegar plan
+            </Button>
             <Button size="sm" variant="outline" onClick={() => setDialog({ phase: null, type: "standard" })}>
               <GanttChartSquare className="mr-1.5 h-3.5 w-3.5" /> Iniciativa
             </Button>
@@ -86,11 +91,15 @@ export function ProjectRoadmap({ project, tasksData, canWrite, canWriteTasks }: 
             <p className="text-sm font-medium">Todavía no hay hoja de ruta</p>
             <p className="mx-auto mt-1 max-w-md text-xs text-muted-foreground">
               Añade las <strong>iniciativas</strong> (bloques de trabajo con inicio y fin) y los <strong>hitos</strong> (fechas que hay que cumplir).
-              Puedes escribir sus tareas y repartirlas solas por las semanas que dura cada iniciativa.
+              Puedes escribir sus tareas y repartirlas solas por las semanas que dura cada iniciativa,
+              o <strong>pegar el plan entero</strong> en texto.
             </p>
             {canWrite && (
-              <div className="mt-4 flex justify-center gap-2">
-                <Button size="sm" onClick={() => setDialog({ phase: null, type: "standard" })}>
+              <div className="mt-4 flex flex-wrap justify-center gap-2">
+                <Button size="sm" onClick={() => setPastePlan(true)}>
+                  <ClipboardPaste className="mr-1.5 h-3.5 w-3.5" /> Pegar plan
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => setDialog({ phase: null, type: "standard" })}>
                   <GanttChartSquare className="mr-1.5 h-3.5 w-3.5" /> Añadir iniciativa
                 </Button>
                 <Button size="sm" variant="outline" onClick={() => setDialog({ phase: null, type: "milestone" })}>
@@ -123,6 +132,15 @@ export function ProjectRoadmap({ project, tasksData, canWrite, canWriteTasks }: 
         unscheduledOpenTasks={dialog?.phase ? unscheduled[dialog.phase.id] ?? 0 : 0}
         canWriteTasks={canWriteTasks}
         readOnly={!canWrite}
+      />
+      <PastePlanDialog
+        open={pastePlan && canWrite}
+        onOpenChange={setPastePlan}
+        projectId={project.id}
+        clientId={project.client_id}
+        projectStart={project.start_date}
+        phases={phases}
+        canWriteTasks={canWriteTasks}
       />
     </Card>
   )

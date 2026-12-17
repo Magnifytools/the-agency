@@ -4,11 +4,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { ProjectPhase } from "@/lib/types"
 import { PhaseDialog } from "./phase-dialog"
 
-const api = vi.hoisted(() => ({ createPhase: vi.fn(), updatePhase: vi.fn(), deletePhase: vi.fn(), distributePhase: vi.fn(), spreadPreview: vi.fn() }))
+const api = vi.hoisted(() => ({ createPhase: vi.fn(), updatePhase: vi.fn(), addPhaseTasks: vi.fn(), deletePhase: vi.fn(), distributePhase: vi.fn(), spreadPreview: vi.fn() }))
 vi.mock("@/lib/api", () => ({
   projectsApi: api,
   usersApi: { listAll: vi.fn().mockResolvedValue([
-    { id: 2, full_name: "Ana Ruiz", is_active: true },
+    { id: 2, full_name: "Ana Ruiz", short_name: "Ana", is_active: true },
     { id: 3, full_name: "Baja", is_active: false },
   ]) },
 }))
@@ -49,7 +49,8 @@ describe("PhaseDialog", () => {
     expect(api.createPhase).toHaveBeenCalledWith(7, expect.objectContaining({
       name: "Migración", phase_type: "standard", start_date: "2030-03-04", due_date: "2030-03-15",
       color: "purple", owner_id: 2, show_in_week: true,
-      task_titles: ["Mapa", "Subir 301", "Revisar"], distribute_tasks: true,
+      tasks: ["Mapa", "Subir 301", "Revisar"].map((title) => ({ title, assigned_to: null, estimated_minutes: null })),
+      distribute_tasks: true,
     }))
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
   })
@@ -79,6 +80,41 @@ describe("PhaseDialog", () => {
     await waitFor(() => expect(api.updatePhase).toHaveBeenCalledWith(5, expect.objectContaining({ due_date: "2030-03-15", move_tasks: true })))
   })
 
+  it("las tareas escritas llevan @persona y estimación", async () => {
+    api.createPhase.mockResolvedValue({ id: 1, tasks_created: 2, tasks_scheduled: 2 })
+    renderDialog()
+    await screen.findByRole("option", { name: "Ana Ruiz" })
+    fireEvent.change(screen.getByLabelText("Nombre"), { target: { value: "Contenidos" } })
+    fireEvent.change(screen.getByLabelText(/una por línea/), { target: { value: "Briefing @ana (1h30)\nRedactar @pepe" } })
+    expect(screen.getByText(/2 tareas: 1 con persona, 1 con estimación/)).toBeInTheDocument()
+    expect(screen.getByText(/No encuentro a «@pepe»/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Crear" }))
+    await waitFor(() => expect(api.createPhase).toHaveBeenCalledWith(7, expect.objectContaining({
+      tasks: [
+        { title: "Briefing", assigned_to: 2, estimated_minutes: 90 },
+        { title: "Redactar", assigned_to: null, estimated_minutes: null },
+      ],
+    })))
+  })
+
+  it("al editar se añaden tareas en texto después de guardar las fechas", async () => {
+    api.updatePhase.mockResolvedValue({ id: 5, tasks_moved: 0 })
+    api.addPhaseTasks.mockResolvedValue({ phase_id: 5, created: 2, scheduled: 2, first_day: "2030-03-04", last_day: "2030-03-07" })
+    const phase = { id: 5, name: "SEO técnico", phase_type: "standard", start_date: "2030-03-04T00:00:00", due_date: "2030-03-08T00:00:00", status: "in_progress", color: "teal", owner_id: null, show_in_week: true, description: null, order_index: 0, completed_at: null, project_id: 7, created_at: "", updated_at: "" } as ProjectPhase
+    const { onOpenChange } = renderDialog({ phase })
+    fireEvent.change(screen.getByLabelText("Añadir tareas (una por línea)"), { target: { value: "- Revisar robots\n- Canonicals (30 min)" } })
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }))
+    await waitFor(() => expect(api.addPhaseTasks).toHaveBeenCalledWith(5, {
+      tasks: [
+        { title: "Revisar robots", assigned_to: null, estimated_minutes: null },
+        { title: "Canonicals", assigned_to: null, estimated_minutes: 30 },
+      ],
+      distribute: true,
+    }))
+    expect(api.updatePhase.mock.invocationCallOrder[0]).toBeLessThan(api.addPhaseTasks.mock.invocationCallOrder[0])
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+  })
+
   it("un hito es un solo día y no lleva tareas", async () => {
     api.createPhase.mockResolvedValue({ id: 2 })
     renderDialog({ initialType: "milestone" })
@@ -87,7 +123,7 @@ describe("PhaseDialog", () => {
     fireEvent.change(screen.getByLabelText("Fecha"), { target: { value: "2030-04-01" } })
     fireEvent.click(screen.getByRole("button", { name: "Crear" }))
     await waitFor(() => expect(api.createPhase).toHaveBeenCalledWith(7, expect.objectContaining({
-      phase_type: "milestone", start_date: "2030-04-01", due_date: "2030-04-01", task_titles: [],
+      phase_type: "milestone", start_date: "2030-04-01", due_date: "2030-04-01", tasks: [],
     })))
   })
 
