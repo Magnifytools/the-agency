@@ -617,6 +617,10 @@ admin_users, admin_settings
   propio usuario; sin migración), así que no se repite en otro navegador. No
   sale mientras el perfil está por completar. Un fallo al guardarlo no avisa:
   vuelve a salir la próxima vez.
+- **Releerlas** (petición de Nacho, 18 dic 2026): pestaña "Novedades" de la campana
+  (`readableNews`: todas las que puede leer, sin caducidad); pulsar una abre la misma
+  ventana (`app-news-dialog.tsx`). No son filas de `notifications` a propósito:
+  Actividad sólo enseña las 20 últimas y se perderían. No borres entradas antiguas.
 - **Para anunciar algo**: añade una entrada AL PRINCIPIO de `APP_NEWS` en
   `lib/app-news.ts` con un `id` nuevo, en el mismo PR que lo publica. Textos
   para el equipo, sin jerga. Las anteriores no se vuelven a enseñar.

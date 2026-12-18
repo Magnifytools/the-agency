@@ -6,6 +6,9 @@ import { IncidentInbox } from "@/components/incidents/incident-inbox"
 import { useAuth } from "@/context/auth-context"
 import { Bell, CheckCheck, X } from "lucide-react"
 import { formatTimeAgo } from "@/lib/utils"
+import { formatCivilDate } from "@/lib/dates"
+import { readableNews, type AppNews } from "@/lib/app-news"
+import { AppNewsDialog } from "./app-news-dialog"
 import { useNavigate } from "react-router-dom"
 
 export function NotificationBell({ onNavigate, showLabel = false }: { onNavigate?: () => void; showLabel?: boolean } = {}) {
@@ -15,7 +18,9 @@ export function NotificationBell({ onNavigate, showLabel = false }: { onNavigate
 
 function RecipientBell({ userId, onNavigate, showLabel }: { userId: number; onNavigate?: () => void; showLabel: boolean }) {
   const [open, setOpen] = useState(false)
-  const [view, setView] = useState<"incidents" | "activity">("incidents")
+  const [view, setView] = useState<"incidents" | "activity" | "news">("incidents")
+  const [reading, setReading] = useState<AppNews | null>(null)
+  const { hasPermission } = useAuth()
   const [position, setPosition] = useState<{ left: number; top?: number; bottom?: number; maxHeight?: number }>({ left: 16, top: 56 })
   const panelRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -88,6 +93,7 @@ function RecipientBell({ userId, onNavigate, showLabel }: { userId: number; onNa
 
   const count = pendingQuery.data?.count ?? 0
   const unread = unreadQuery.data?.count ?? 0
+  const news = open && view === "news" ? readableNews((module) => hasPermission(module)) : []
   return (
     <div className="relative" ref={panelRef}>
       <button ref={triggerRef} type="button" aria-label="Alertas y actividad" aria-expanded={open} aria-controls={open ? panelId : undefined}
@@ -103,12 +109,25 @@ function RecipientBell({ userId, onNavigate, showLabel }: { userId: number; onNa
         <div className="flex items-center gap-2 border-b border-border p-3">
           <button type="button" aria-pressed={view === "incidents"} onClick={() => setView("incidents")} className={`rounded px-2 py-1 text-sm ${view === "incidents" ? "bg-muted font-semibold" : "text-muted-foreground"}`}>Alertas</button>
           <button type="button" aria-pressed={view === "activity"} onClick={() => setView("activity")} className={`rounded px-2 py-1 text-sm ${view === "activity" ? "bg-muted font-semibold" : "text-muted-foreground"}`}>Actividad{unread > 0 ? ` (${unread})` : ""}</button>
+          <button type="button" aria-pressed={view === "news"} onClick={() => setView("news")} className={`rounded px-2 py-1 text-sm ${view === "news" ? "bg-muted font-semibold" : "text-muted-foreground"}`}>Novedades</button>
           <button ref={closeRef} type="button" aria-label="Cerrar notificaciones" onClick={() => { setOpen(false); triggerRef.current?.focus() }} className="ml-auto rounded p-2 hover:bg-muted"><X className="h-4 w-4" /></button>
         </div>
         <p className="border-b border-border px-3 py-2 text-xs text-muted-foreground">
-          {view === "incidents" ? "Asuntos que requieren atención. Abrirlos no los resuelve." : "Novedades recientes; puedes marcarlas como leídas."}
+          {view === "incidents" ? "Asuntos que requieren atención. Abrirlos no los resuelve."
+            : view === "activity" ? "Lo último que te afecta; puedes marcarlo como leído."
+            : "Lo que hemos ido añadiendo a The Agency. Pulsa para volver a leerlo."}
         </p>
-        {view === "incidents" ? <div className="p-3"><IncidentInbox userId={userId} compact onNavigate={closeForNavigation} /></div> : <>
+        {view === "incidents" ? <div className="p-3"><IncidentInbox userId={userId} compact onNavigate={closeForNavigation} /></div> : view === "news" ? (
+          news.length === 0 ? <p className="p-5 text-sm text-muted-foreground">Todavía no hay novedades.</p>
+            : news.map(item => <button type="button" key={item.id} onClick={() => {
+              setOpen(false)
+              setReading(item)
+            }} className="w-full border-t border-border/50 p-3 text-left first:border-t-0 hover:bg-muted/50">
+              <p className="break-words text-sm font-medium">{item.title}</p>
+              <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{item.intro}</p>
+              <span className="mt-1 block text-xs text-muted-foreground">{formatCivilDate(item.date, { day: "numeric", month: "long", year: "numeric" })}</span>
+            </button>)
+        ) : <>
           {unread > 0 && <button type="button" disabled={readMutation.isPending} onClick={() => readMutation.mutate("all")} className="flex items-center gap-2 p-3 text-xs text-muted-foreground hover:text-foreground"><CheckCheck className="h-4 w-4" />Marcar actividad como leída</button>}
           {readMutation.isError && <p role="alert" className="px-3 py-2 text-sm text-destructive">No se pudo marcar como leída. Puedes volver a intentarlo.</p>}
           {activityQuery.isPending ? <p className="p-5 text-sm text-muted-foreground">Cargando actividad…</p>
@@ -125,6 +144,7 @@ function RecipientBell({ userId, onNavigate, showLabel }: { userId: number; onNa
             </button>)}
         </>}
       </div>}
+      {reading && <AppNewsDialog news={reading} onClose={() => { setReading(null); triggerRef.current?.focus() }} />}
     </div>
   )
 }
