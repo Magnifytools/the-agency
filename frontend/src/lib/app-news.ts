@@ -1,7 +1,8 @@
 // Novedades de la app: se enseñan UNA vez a cada persona al entrar (la última
 // que no ha visto). Lo visto se guarda en `preferences.news_seen` del usuario,
 // así que no vuelve a salir en otro navegador. Para anunciar algo, añade una
-// entrada AL PRINCIPIO con un `id` nuevo; las anteriores no se vuelven a enseñar.
+// entrada AL PRINCIPIO con un `id` nuevo; las anteriores no se vuelven a enseñar
+// solas, pero se releen en la campana → Novedades (no borres entradas).
 
 export interface AppNewsItem {
   title: string
@@ -73,7 +74,12 @@ export const APP_NEWS: AppNews[] = [
   },
 ]
 
-/** Una novedad deja de enseñarse pasado este tiempo (quien llega nuevo no ve el historial). */
+/** El historial que se relee en la campana: todas las que puede leer, la más nueva primero. */
+export function readableNews(canRead: (module: string) => boolean, news: AppNews[] = APP_NEWS): AppNews[] {
+  return news.filter((n) => !n.module || canRead(n.module))
+}
+
+/** Una novedad deja de enseñarse sola al entrar pasado este tiempo (quien llega nuevo no ve el historial). */
 export const NEWS_MAX_AGE_DAYS = 30
 
 /**
@@ -90,7 +96,7 @@ export function pendingNews(
   const seenIndex = seen ? news.findIndex((n) => n.id === seen) : -1
   const newer = seenIndex === -1 ? news : news.slice(0, seenIndex)
   const oldest = today ? addDays(today, -NEWS_MAX_AGE_DAYS) : null
-  const candidates = newer.filter((n) => (!n.module || canRead(n.module)) && (!oldest || n.date >= oldest))
+  const candidates = readableNews(canRead, newer).filter((n) => !oldest || n.date >= oldest)
   return candidates.at(-1) ?? null
 }
 
