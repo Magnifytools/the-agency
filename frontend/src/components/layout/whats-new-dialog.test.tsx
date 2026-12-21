@@ -44,8 +44,8 @@ describe("WhatsNewDialog", () => {
   const renderIt = () => render(<MemoryRouter><WhatsNewDialog /></MemoryRouter>)
 
   it("enseña las novedades pendientes en orden y guarda cada una como vista sin perder las preferencias", async () => {
-    const [latest, previous] = APP_NEWS
-    auth.user = { id: 3, onboarding_completed: true, preferences: { shortcuts: { search: "k" } } }
+    const [latest, previous, seen] = APP_NEWS
+    auth.user = { id: 3, onboarding_completed: true, preferences: { shortcuts: { search: "k" }, news_seen: seen.id } }
     renderIt()
     expect(screen.getByRole("dialog")).toHaveTextContent(previous.title)
     fireEvent.click(screen.getByRole("button", { name: "Entendido" }))

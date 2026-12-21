@@ -1197,6 +1197,49 @@ admin_users, admin_settings
   una tarea del cliente con la URL en `link_url`.
 - Todo sigue fuera de la IA y del MCP, como el resto del detalle de Search Console.
 
+## Control SEO: cronograma de causas (21 dic 2026)
+- **Qué es**: conmutador «Resumen · Cronograma» de Control SEO (`vista=cronograma`;
+  periodo `periodo=3|6|12|16` o `periodo=rango&desde&hasta`; tramo de caída
+  `caida=AAAA-MM-DD..AAAA-MM-DD`, todo en la URL). Idea del artículo de Carlos
+  Sánchez «Cronogramas con IA en las auditorías SEO»; plan en
+  `tasks/current/2026-12-21-cronograma-seo/task_plan.md`. Sin IA.
+- **API**: `GET /api/clients/{id}/seo/timeline?months|from&to` (lectura de `clients`,
+  ≤ 16 meses, `services/seo_timeline.py`): `daily` de `gsc_daily` (hasta
+  `last_data_date`; sólo pide el histórico importado, no el detalle), `sections` y
+  `groups` (top 8 secciones por clics y los grupos en su orden, clics POR DÍA
+  desde `detail.start`; sólo los 120 días de `gsc_page_daily`; el reparto de
+  páginas viaja como listas paralelas y se agrega en SQL; caché de 1 h con la
+  pasada del detalle) y `events` por fila (`lane`) y sub-fila (`row`): updates e
+  incidencias de Google (en vivo, como «Qué ha pasado»), y con lectura de `web`
+  caídas (`web_outages`), cambios de la vigilancia (`web_change_items` crítico o
+  aviso, por día y campo, `CHANGE_ROWS`) y el último cambio de robots.txt; con
+  lectura de `tasks`, tareas cerradas con URL. Fechas en `AGENCY_TIMEZONE`. Tope de
+  300 por tipo (`truncated`).
+- **Estado de secciones** (en el navegador, `lib/seo-timeline.ts`, porque depende del
+  tramo): media de clics al día de cada semana lunes-domingo (≥ 3 días con detalle)
+  frente a la de las 8 semanas ANTES del tramo marcado (sin tramo, las 8 primeras;
+  hacen falta 2). Umbrales de David: hundido ≤ −40 %, a medias ≤ −15 %, por encima
+  ≥ +15 %.
+- **Notas** (`seo_annotations`, migración `seo_annotations_timeline_v1`): `end_date`
+  (tramo; igual al inicio = NULL), `lane` (`web|tecnico|contenido|servidor|otros`,
+  DEFAULT web) y `certainty` (`confirmed|suspected|since_unknown`: borde continuo,
+  de puntos o de rayas con «?» hacia atrás). `PATCH /seo/annotations/{id}`
+  (escritura de `clients`, campos parciales, fin ≥ inicio, nada futuro). El texto
+  sigue en 160: las migraciones se reverifican en cada arranque y la v1 fija ese
+  largo. «Qué ha pasado» devuelve también `lane`/`certainty`/`end_date`.
+- **Front**: `components/clients/seo-control/timeline/` (`seo-timeline-view.tsx`,
+  `timeline-chart.tsx` = un solo SVG propio, sin recharts, para que la línea y las
+  filas compartan eje y la descarga salga igual; `timeline-note-dialog.tsx`;
+  `export-timeline.ts`: SVG o PNG ×2 desde el mismo SVG, sin dependencias, quitando
+  lo marcado `data-export="skip"`). Arrastrar = tramo (el final sale del propio
+  soltar); clic = día (detalle + «Añadir nota»); flechas del teclado con el foco en
+  la gráfica. Hasta 3 secciones como líneas; filas ocultables.
+- Fuera de la IA y del MCP (`seo_timeline` está en `_FORBIDDEN`). Tests:
+  `tests/integration/test_seo_timeline_integration.py`,
+  `test_seo_annotations_timeline_schema.py`, `lib/seo-timeline.test.ts`,
+  `timeline/seo-timeline-view.test.tsx`. Fase 2 sin aprobar: rastreos de Screaming
+  Frog comparados entre fechas y Wayback Machine.
+
 ## Estado del cliente (cartera)
 
 - **Qué es**: la antigua salud 0-100 se sustituyó (19 oct 2026) por un estado

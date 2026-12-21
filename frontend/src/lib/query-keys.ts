@@ -206,6 +206,7 @@ export const clientSeoKeys = {
   groups: (clientId: number, days: number) => ["client-seo", clientId, "groups", days] as const,
   leads: (clientId: number) => ["client-seo", clientId, "leads"] as const,
   annotations: (clientId: number, from: string, to: string) => ["client-seo", clientId, "annotations", from, to] as const,
+  timeline: (clientId: number, params: object) => ["client-seo", clientId, "timeline", params] as const,
   impact: (clientId: number, params: object) => ["client-seo", clientId, "impact", params] as const,
   decay: (clientId: number) => ["client-seo", clientId, "decay"] as const,
   // Métricas: bajo "client-seo" para que cambiar el tipo de informe o la marca las invalide.

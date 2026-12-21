@@ -1,0 +1,17 @@
+{
+  "version": "20261221_seo_annotations_timeline_v1",
+  "statements": [
+    "ALTER TABLE seo_annotations ADD COLUMN IF NOT EXISTS end_date DATE",
+    "ALTER TABLE seo_annotations ADD COLUMN IF NOT EXISTS lane VARCHAR(16) NOT NULL DEFAULT 'web'",
+    "ALTER TABLE seo_annotations ADD COLUMN IF NOT EXISTS certainty VARCHAR(16) NOT NULL DEFAULT 'confirmed'",
+    "DO $$ BEGIN\n IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='public.seo_annotations'::regclass AND conname='ck_seo_annotations_lane') THEN\n  ALTER TABLE seo_annotations ADD CONSTRAINT ck_seo_annotations_lane CHECK (lane IN ('web','tecnico','contenido','servidor','otros'));\n END IF;\nEND $$",
+    "DO $$ BEGIN\n IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='public.seo_annotations'::regclass AND conname='ck_seo_annotations_certainty') THEN\n  ALTER TABLE seo_annotations ADD CONSTRAINT ck_seo_annotations_certainty CHECK (certainty IN ('confirmed','suspected','since_unknown'));\n END IF;\nEND $$",
+    "DO $$ BEGIN\n IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='public.seo_annotations'::regclass AND conname='ck_seo_annotations_end_date') THEN\n  ALTER TABLE seo_annotations ADD CONSTRAINT ck_seo_annotations_end_date CHECK (end_date IS NULL OR end_date >= date);\n END IF;\nEND $$"
+  ],
+  "columns": {
+    "end_date": ["date", true, null],
+    "lane": ["varchar", false, 16],
+    "certainty": ["varchar", false, 16]
+  },
+  "checks": ["ck_seo_annotations_lane", "ck_seo_annotations_certainty", "ck_seo_annotations_end_date"]
+}

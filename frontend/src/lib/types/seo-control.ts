@@ -235,6 +235,65 @@ export interface SeoAnnotation {
   title: string
   author: string | null
   href: string | null
+  /** Sólo en las notas: fila del cronograma y certeza. */
+  lane?: SeoNoteLane
+  certainty?: SeoCertainty
+}
+
+// ── Cronograma de causas ──
+
+export type SeoTimelineLane = "google" | "web" | "tecnico" | "contenido" | "servidor" | "tareas" | "otros"
+export type SeoNoteLane = "web" | "tecnico" | "contenido" | "servidor" | "otros"
+export type SeoCertainty = "confirmed" | "suspected" | "since_unknown"
+
+export interface SeoTimelineEvent {
+  lane: SeoTimelineLane
+  /** Sub-fila (p. ej. «Canonical»); null en las notas. */
+  row: string | null
+  kind: "manual" | "google" | "outage" | "web_change" | "robots" | "task"
+  id: number | string | null
+  date: string
+  end_date: string | null
+  title: string
+  author: string | null
+  href: string | null
+  certainty: SeoCertainty
+  severity: "critical" | "warning" | "update" | "incident" | null
+  count: number | null
+}
+
+export interface SeoTimelineSegment {
+  key: string
+  label: string
+  total_clicks: number
+  /** Clics por día desde `detail.start`. */
+  clicks: number[]
+}
+
+export interface SeoTimeline {
+  status: SeoControlStatus
+  site_url: string | null
+  error_code?: string | null
+  range?: { start: string; end: string }
+  data_end?: string
+  daily?: { date: string; clicks: number; impressions: number }[]
+  detail?: { start: string; end: string } | null
+  sections?: SeoTimelineSegment[]
+  groups?: SeoTimelineSegment[]
+  groups_error?: string | null
+  has_groups?: boolean
+  events?: SeoTimelineEvent[]
+  truncated?: boolean
+  google_available?: boolean
+  sources?: { web: boolean; tasks: boolean }
+}
+
+export interface SeoNoteInput {
+  date: string
+  text: string
+  end_date?: string | null
+  lane?: SeoNoteLane
+  certainty?: SeoCertainty
 }
 
 export interface SeoAnnotations {

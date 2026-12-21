@@ -29,8 +29,9 @@ async def published_previous(engine):
         await conn.execute(text("CREATE UNIQUE INDEX uq_time_entries_active_timer ON time_entries(user_id) WHERE minutes IS NULL"))
 
 
-def test_esta_al_final_del_plan():
-    assert deployment_schema.MIGRATIONS[-1] is MIGRATION
+def test_esta_en_el_plan_tras_la_hoja_de_ruta():
+    plan = deployment_schema.MIGRATIONS
+    assert plan.index(MIGRATION) > plan.index(deployment_schema.PROJECT_PHASE_ROADMAP_MIGRATION)
     assert MIGRATION.version == "20261210_google_business_v1"
 
 

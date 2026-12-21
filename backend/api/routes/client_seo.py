@@ -8,8 +8,9 @@ la app (política de privacidad).
 """
 from __future__ import annotations
 
+import datetime as _dt
 from datetime import date, timedelta
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field, field_validator
@@ -18,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.api.deps import require_module
 from backend.db.database import get_db
 from backend.db.models import Client, SeoAnnotation, User
-from backend.services import ga4_leads, seo_control, seo_insights
+from backend.services import ga4_leads, seo_control, seo_insights, seo_timeline
 
 router = APIRouter(prefix="/api/clients", tags=["client-seo"])
 
@@ -191,17 +192,63 @@ async def client_seo_annotations(
     return await seo_insights.annotations(db, client, user, start, end)
 
 
+NoteLane = Literal["web", "tecnico", "contenido", "servidor", "otros"]
+NoteCertainty = Literal["confirmed", "suspected", "since_unknown"]
+
+
+def _clean_text(value: str) -> str:
+    value = " ".join(value.split())
+    if not value:
+        raise ValueError("Escribe la nota")
+    return value
+
+
 class AnnotationCreate(BaseModel):
     date: date
     text: str = Field(min_length=1, max_length=160)
+    end_date: Optional[_dt.date] = None
+    lane: NoteLane = "web"
+    certainty: NoteCertainty = "confirmed"
 
     @field_validator("text")
     @classmethod
     def _text(cls, value: str) -> str:
-        value = " ".join(value.split())
-        if not value:
-            raise ValueError("Escribe la nota")
-        return value
+        return _clean_text(value)
+
+
+class AnnotationUpdate(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    # `_dt.date`: un campo llamado `date` con valor por defecto taparía el tipo.
+    date: Optional[_dt.date] = None
+    text: Optional[str] = Field(default=None, min_length=1, max_length=160)
+    end_date: Optional[_dt.date] = None
+    lane: Optional[NoteLane] = None
+    certainty: Optional[NoteCertainty] = None
+
+    @field_validator("text")
+    @classmethod
+    def _text(cls, value: Optional[str]) -> Optional[str]:
+        return None if value is None else _clean_text(value)
+
+
+def _check_note_dates(day: date, end_day: Optional[date]) -> None:
+    latest = date.today() + timedelta(days=1)
+    if day > latest:
+        raise HTTPException(status_code=422, detail="La nota no puede ser de una fecha futura")
+    if end_day is not None:
+        if end_day < day:
+            raise HTTPException(status_code=422, detail="La fecha de fin no puede ser anterior a la de inicio")
+        if end_day > latest:
+            raise HTTPException(status_code=422, detail="La fecha de fin no puede ser futura")
+
+
+def _annotation_payload(annotation: SeoAnnotation) -> dict:
+    return {
+        "id": annotation.id, "date": annotation.date.isoformat(), "text": annotation.text,
+        "end_date": annotation.end_date.isoformat() if annotation.end_date else None,
+        "lane": annotation.lane, "certainty": annotation.certainty,
+    }
 
 
 @router.post("/{client_id}/seo/annotations", status_code=201)
@@ -212,12 +259,66 @@ async def create_seo_annotation(
     user: User = Depends(require_module("clients", write=True)),
 ):
     await _client(db, client_id)
-    if body.date > date.today() + timedelta(days=1):
-        raise HTTPException(status_code=422, detail="La nota no puede ser de una fecha futura")
-    annotation = SeoAnnotation(client_id=client_id, date=body.date, text=body.text, created_by=user.id)
+    end_day = body.end_date if body.end_date != body.date else None
+    _check_note_dates(body.date, end_day)
+    annotation = SeoAnnotation(client_id=client_id, date=body.date, text=body.text, created_by=user.id,
+                               end_date=end_day, lane=body.lane, certainty=body.certainty)
     db.add(annotation)
     await db.commit()
-    return {"id": annotation.id, "date": annotation.date.isoformat(), "text": annotation.text}
+    return _annotation_payload(annotation)
+
+
+@router.patch("/{client_id}/seo/annotations/{annotation_id}")
+async def update_seo_annotation(
+    client_id: int,
+    annotation_id: int,
+    body: AnnotationUpdate,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_module("clients", write=True)),
+):
+    annotation = await db.get(SeoAnnotation, annotation_id)
+    if annotation is None or annotation.client_id != client_id:
+        raise HTTPException(status_code=404, detail="Annotation not found")
+    changes = body.model_dump(exclude_unset=True)
+    if "text" in changes and changes["text"] is None:
+        raise HTTPException(status_code=422, detail="Escribe la nota")
+    for field in ("date", "lane", "certainty"):
+        if field in changes and changes[field] is None:
+            raise HTTPException(status_code=422, detail=f"Falta {field}")
+    day = changes.get("date", annotation.date)
+    end_day = changes["end_date"] if "end_date" in changes else annotation.end_date
+    if end_day == day:
+        end_day = None
+    _check_note_dates(day, end_day)
+    for field in ("text", "lane", "certainty"):
+        if field in changes:
+            setattr(annotation, field, changes[field])
+    annotation.date = day
+    annotation.end_date = end_day
+    await db.commit()
+    return _annotation_payload(annotation)
+
+
+@router.get("/{client_id}/seo/timeline")
+async def client_seo_timeline(
+    client_id: int,
+    months: Optional[int] = Query(None),
+    start: Optional[date] = Query(None, alias="from"),
+    end: Optional[date] = Query(None, alias="to"),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(require_module("clients")),
+):
+    """Cronograma de causas: clics diarios y, en las mismas fechas, secciones,
+    updates de Google, caídas, cambios de la web, tareas y notas."""
+    client = await _client(db, client_id)
+    if (start is None) != (end is None):
+        raise HTTPException(status_code=422, detail="Indica las dos fechas del rango")
+    if start is not None and end is not None:
+        if end < start or (end - start).days + 1 > seo_timeline.MAX_DAYS:
+            raise HTTPException(status_code=422, detail="El rango es de 1 día a 16 meses")
+    elif months is not None and months not in seo_timeline.PERIOD_MONTHS:
+        raise HTTPException(status_code=422, detail="El periodo es de 3, 6, 12 o 16 meses")
+    return await seo_timeline.timeline(db, client, user, months=months, start=start, end=end)
 
 
 @router.delete("/{client_id}/seo/annotations/{annotation_id}", status_code=204)
