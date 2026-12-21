@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react"
-import { Link } from "react-router-dom"
+import { Link, useSearchParams } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
 import { LineChart, RefreshCw } from "lucide-react"
 import { clientSeoApi } from "@/lib/api"
@@ -21,6 +21,7 @@ import { SeoAnnotationsCard } from "./seo-annotations-card"
 import { SeoImpactCard, type ImpactQuery } from "./seo-impact-card"
 import { SeoDecayCard } from "./seo-decay-card"
 import { SeoBingCard } from "./seo-bing-card"
+import { SeoTimelineView } from "./timeline/seo-timeline-view"
 
 interface Props {
   client: Client
@@ -41,6 +42,25 @@ export function SeoControlTab({ client, onOpenSettings }: Props) {
   const [section, setSection] = useState<string | null>(null)
   const [view, setView] = useState<"sections" | "groups">("sections")
   const [group, setGroup] = useState<string | null>(null)
+  // Resumen o Cronograma (`vista=cronograma`, con su periodo y tramo en la URL).
+  const [params, setParams] = useSearchParams()
+  const mode = params.get("vista") === "cronograma" ? "timeline" : "summary"
+  const setMode = (next: "summary" | "timeline") => setParams((prev) => {
+    const out = new URLSearchParams(prev)
+    if (next === "timeline") out.set("vista", "cronograma")
+    else for (const key of ["vista", "periodo", "desde", "hasta", "caida"]) out.delete(key)
+    return out
+  }, { replace: true })
+  const modeToggle = (
+    <div className="flex items-center gap-1 bg-muted/30 p-1 rounded-lg border border-border" role="group" aria-label="Vista">
+      {(["summary", "timeline"] as const).map((value) => (
+        <Button key={value} size="sm" variant={mode === value ? "default" : "ghost"} className="h-7 text-xs"
+          aria-pressed={mode === value} onClick={() => setMode(value)}>
+          {value === "summary" ? "Resumen" : "Cronograma"}
+        </Button>
+      ))}
+    </div>
+  )
 
   const changeView = (next: "sections" | "groups") => {
     setView(next)
@@ -62,6 +82,7 @@ export function SeoControlTab({ client, onOpenSettings }: Props) {
     queryKey: clientSeoKeys.summary(client.id, days),
     queryFn: () => clientSeoApi.get(client.id, days),
     staleTime: SEO_STALE_TIME,
+    enabled: mode === "summary",
   })
   // "Qué ha pasado" cubre las 16 semanas de la gráfica.
   const trend = data?.brand?.trend ?? []
@@ -70,7 +91,7 @@ export function SeoControlTab({ client, onOpenSettings }: Props) {
   const annotationsQuery = useQuery({
     queryKey: clientSeoKeys.annotations(client.id, annotationsFrom ?? "", annotationsTo ?? ""),
     queryFn: () => clientSeoApi.annotations(client.id, annotationsFrom!, annotationsTo!),
-    enabled: !!annotationsFrom && !!annotationsTo,
+    enabled: mode === "summary" && !!annotationsFrom && !!annotationsTo,
     staleTime: SEO_STALE_TIME,
   })
   const [impact, setImpact] = useState<ImpactQuery | null>(null)
@@ -86,23 +107,39 @@ export function SeoControlTab({ client, onOpenSettings }: Props) {
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div>
         <h2 className="text-lg font-semibold flex items-center gap-2"><LineChart className="h-5 w-5" /> Control SEO</h2>
-        {data?.window && (
+        {mode === "timeline" ? (
+          <p className="text-xs text-muted-foreground">Clics de Google día a día y, debajo, lo que pasó en las mismas fechas.</p>
+        ) : data?.window && (
           <p className="text-xs text-muted-foreground">
             {data.window.days} días hasta el {formatDay(data.window.end)} · frente a los {data.window.days} anteriores
             {data.site_url ? ` · ${data.site_url}` : ""}
           </p>
         )}
       </div>
-      <div className="flex items-center gap-1 bg-muted/30 p-1 rounded-lg border border-border" role="group" aria-label="Ventana">
-        {([7, 28] as const).map((value) => (
-          <Button key={value} size="sm" variant={days === value ? "default" : "ghost"} className="h-7 text-xs"
-            aria-pressed={days === value} onClick={() => { setDays(value); setSection(null); setGroup(null) }}>
-            {value} d
-          </Button>
-        ))}
+      <div className="flex flex-wrap items-center gap-2">
+        {modeToggle}
+        {mode === "summary" && (
+          <div className="flex items-center gap-1 bg-muted/30 p-1 rounded-lg border border-border" role="group" aria-label="Ventana">
+            {([7, 28] as const).map((value) => (
+              <Button key={value} size="sm" variant={days === value ? "default" : "ghost"} className="h-7 text-xs"
+                aria-pressed={days === value} onClick={() => { setDays(value); setSection(null); setGroup(null) }}>
+                {value} d
+              </Button>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   )
+
+  if (mode === "timeline") {
+    return (
+      <div className="space-y-4">
+        {header}
+        <SeoTimelineView clientId={client.id} clientName={client.name} canWrite={canWriteClient} />
+      </div>
+    )
+  }
 
   if (isLoading) {
     return <div className="space-y-4">{header}<Skeleton className="h-32 w-full" /><Skeleton className="h-64 w-full" /></div>

@@ -198,7 +198,7 @@ def test_el_job_usa_el_lock_17_y_la_misma_puerta_que_gsc():
 # Engine v1 (títulos, URLs y detalle por página): a la IA sólo llegan cifras agregadas.
 _FORBIDDEN = re.compile(
     r"GscQueryDaily|GscPageDaily|GscQueryMonthly|gsc_query_daily|gsc_page_daily|gsc_query_monthly"
-    r"|gsc_detail_service|seo_control|client_seo|seo_page_groups|query_history"
+    r"|gsc_detail_service|seo_control|client_seo|seo_page_groups|query_history|seo_timeline"
     r"|Ga4LeadDaily|ga4_lead_daily|ga4_leads|client_leads|import_engine"
     r"|DigestSeoDetail|digest_seo_detail"
     r"|ClientEngineAlert|client_engine_alerts|engine_integration"
@@ -242,6 +242,11 @@ def test_la_guardia_reconoce_la_foto_del_resumen_mensual():
         assert _FORBIDDEN.search(f"x = {name}")
     assert not any(p.name == "client_share_links.py" and "ai_utils" in p.read_text(encoding="utf-8")
                    for p in _ai_paths())
+
+
+def test_la_guardia_reconoce_el_cronograma():
+    # El cronograma lee el detalle por página (secciones y grupos): tampoco va a la IA.
+    assert _FORBIDDEN.search("from backend.services import seo_timeline")
 
 
 def test_la_guardia_reconoce_google_business():

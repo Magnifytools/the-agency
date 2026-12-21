@@ -22,6 +22,35 @@ export interface AppNews {
 
 export const APP_NEWS: AppNews[] = [
   {
+    id: "2026-12-cronograma-seo",
+    date: "2026-12-21",
+    title: "Novedad: el cronograma de cada cliente en Control SEO",
+    intro: "Para encontrar por qué cae (o sube) el tráfico de una web: los clics de Google día a día y, debajo, todo lo que pasó en las mismas fechas.",
+    module: "clients",
+    items: [
+      {
+        title: "Dónde está",
+        body: "En la ficha del cliente, Control SEO, pulsa «Cronograma» arriba a la derecha. Elige 3, 6, 12 o 16 meses o un rango propio.",
+      },
+      {
+        title: "Qué sale debajo de los clics",
+        body: "El estado de cada sección o grupo de URL semana a semana (hundido, a medias, normal o por encima), los updates de Google, las caídas de la web, los cambios que detecta la vigilancia (canonical, noindex, hreflang, títulos…), las tareas cerradas y nuestras notas.",
+      },
+      {
+        title: "Marca la caída",
+        body: "Arrastra sobre la gráfica para marcar el tramo de la caída: queda en gris en todas las filas y se ve cuánto bajaron los clics frente a los 28 días anteriores. El enlace guarda el tramo, así que se puede pasar a un compañero.",
+      },
+      {
+        title: "Notas con certeza",
+        body: "Haz clic en un día para añadir una nota. Cada nota puede durar varios días, ir en su fila y decir lo que sabemos: comprobado, sospecha o «lo vi ese día, no sé desde cuándo». Se ve en el borde.",
+      },
+      {
+        title: "Para el cliente",
+        body: "«PNG» y «SVG» descargan la imagen con su leyenda y sus fuentes, lista para un informe o una reunión.",
+      },
+    ],
+  },
+  {
     id: "2026-12-google-business",
     date: "2026-12-17",
     title: "Novedad: la ficha de Google Business en Métricas",

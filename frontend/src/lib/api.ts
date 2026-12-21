@@ -10,6 +10,8 @@ import type {
   GbpStatus,
   ClientLeads,
   SeoAnnotations,
+  SeoNoteInput,
+  SeoTimeline,
   SeoImpact,
   SeoDecay,
   ClientSeoSummary,
@@ -1034,8 +1036,13 @@ export const clientSeoApi = {
   /** Notas, actualizaciones de Google, cambios críticos de la web y tareas publicadas. */
   annotations: (clientId: number, from: string, to: string) =>
     api.get<SeoAnnotations>(`/clients/${clientId}/seo/annotations`, { params: { from, to } }).then((r) => r.data),
-  createAnnotation: (clientId: number, data: { date: string; text: string }) =>
+  createAnnotation: (clientId: number, data: SeoNoteInput) =>
     api.post<{ id: number; date: string; text: string }>(`/clients/${clientId}/seo/annotations`, data).then((r) => r.data),
+  updateAnnotation: (clientId: number, annotationId: number, data: Partial<SeoNoteInput>) =>
+    api.patch(`/clients/${clientId}/seo/annotations/${annotationId}`, data).then((r) => r.data),
+  /** Cronograma de causas: clics diarios y lo que pasó en las mismas fechas. */
+  timeline: (clientId: number, params: { months?: number; from?: string; to?: string }) =>
+    api.get<SeoTimeline>(`/clients/${clientId}/seo/timeline`, { params }).then((r) => r.data),
   deleteAnnotation: (clientId: number, annotationId: number) =>
     api.delete(`/clients/${clientId}/seo/annotations/${annotationId}`).then(() => undefined),
   /** Antes y después de una fecha: la web, una página o un grupo de URL. */

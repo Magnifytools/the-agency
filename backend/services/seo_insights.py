@@ -44,14 +44,17 @@ async def annotations(db, client: Client, user: User, start: date, end: date) ->
     naive_from, naive_to = datetime.combine(start, time.min), datetime.combine(end + timedelta(days=1), time.min)
     aware_from, aware_to = naive_from.replace(tzinfo=timezone.utc), naive_to.replace(tzinfo=timezone.utc)
     manual = (await db.execute(
-        select(SeoAnnotation.id, SeoAnnotation.date, SeoAnnotation.text, User.full_name)
+        select(SeoAnnotation.id, SeoAnnotation.date, SeoAnnotation.text, SeoAnnotation.end_date,
+               SeoAnnotation.lane, SeoAnnotation.certainty, User.full_name)
         .outerjoin(User, User.id == SeoAnnotation.created_by)
         .where(SeoAnnotation.client_id == client.id, SeoAnnotation.date >= start, SeoAnnotation.date <= end)
         .order_by(SeoAnnotation.date, SeoAnnotation.id)
         .limit(ANNOTATION_LIMIT)
     )).all()
-    items += [{"kind": "manual", "id": row.id, "date": row.date.isoformat(), "end_date": None,
-               "title": row.text, "author": row.full_name, "href": None} for row in manual]
+    items += [{"kind": "manual", "id": row.id, "date": row.date.isoformat(),
+               "end_date": row.end_date.isoformat() if row.end_date else None,
+               "title": row.text, "author": row.full_name, "href": None,
+               "lane": row.lane, "certainty": row.certainty} for row in manual]
 
     google, google_available = await google_search_status.google_events(start, end)
     items += [{"kind": "google", "id": None, "date": e.start.isoformat(),

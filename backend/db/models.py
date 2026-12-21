@@ -2214,6 +2214,9 @@ class SeoAnnotation(Base):
     __tablename__ = "seo_annotations"
     __table_args__ = (
         CheckConstraint("length(btrim(text)) > 0", name="ck_seo_annotations_text"),
+        CheckConstraint("lane IN ('web','tecnico','contenido','servidor','otros')", name="ck_seo_annotations_lane"),
+        CheckConstraint("certainty IN ('confirmed','suspected','since_unknown')", name="ck_seo_annotations_certainty"),
+        CheckConstraint("end_date IS NULL OR end_date >= date", name="ck_seo_annotations_end_date"),
         Index("ix_seo_annotations_client_date", "client_id", "date"),
     )
 
@@ -2221,6 +2224,10 @@ class SeoAnnotation(Base):
     client_id = Column(Integer, ForeignKey("clients.id", ondelete="CASCADE"), nullable=False)
     date = Column(Date, nullable=False)
     text = Column(String(160), nullable=False)
+    # Cronograma (migración seo_annotations_timeline_v1): tramo, fila y certeza.
+    end_date = Column(Date, nullable=True)
+    lane = Column(String(16), nullable=False, server_default="web", default="web")
+    certainty = Column(String(16), nullable=False, server_default="confirmed", default="confirmed")
     created_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 

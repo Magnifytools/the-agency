@@ -37,6 +37,8 @@ LATER_TABLES = {("digest_kpi_snapshots", c) for c in ("digest_id", "site_url", "
 }
 # Hoja de ruta (project_phase_roadmap_v1): columnas nuevas en project_phases.
 LATER_TABLES |= {("project_phases", c) for c in ("color", "owner_id", "show_in_week")}
+# Cronograma de Control SEO (seo_annotations_timeline_v1): columnas nuevas en seo_annotations.
+LATER_TABLES |= {("seo_annotations", c) for c in ("end_date", "lane", "certainty")}
 
 
 async def reset(engine):
