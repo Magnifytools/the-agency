@@ -47,4 +47,6 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
 )
 Button.displayName = "Button"
 
-export { Button }
+// `buttonVariants`: para enlaces que deben verse como un botón (un `<a>` no puede ir dentro de un `<button>`).
+// eslint-disable-next-line react-refresh/only-export-components
+export { Button, buttonVariants }

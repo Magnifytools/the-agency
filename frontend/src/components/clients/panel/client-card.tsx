@@ -4,7 +4,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ClientStatusBadge } from "@/components/clients/client-status"
 import { DeltaBadge } from "@/components/clients/delta-badge"
-import { clientHue, initials, linePoints, panelDomain, type PanelRow } from "@/lib/client-panel"
+import { clientHue, initials, linePoints, panelDomain, stepView, type PanelRow } from "@/lib/client-panel"
 import { formatInt, formatPosition, formatShare, formatShortDay } from "@/lib/seo-control"
 import type { ClientPanelDays, ClientSearchFigures, ClientSearchItem, ClientStatusRow } from "@/lib/types"
 
@@ -33,7 +33,7 @@ export function ClientAvatar({ id, name }: { id: number; name: string }) {
 /** Clics (azul) e impresiones (violeta), cada una en su escala: aquí importa la forma. */
 function Sparkline({ search }: { search: ClientSearchFigures }) {
   return (
-    <svg viewBox="0 -2 300 64" preserveAspectRatio="none" className="h-14 w-full" role="img"
+    <svg viewBox="0 -2 300 64" preserveAspectRatio="none" className="h-10 w-full" role="img"
       aria-label={`Clics e impresiones por día del ${formatShortDay(search.start)} al ${formatShortDay(search.as_of)}`}>
       <polyline points={linePoints(search.impressions_series, 300, 60)} fill="none" stroke="#a78bfa" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
       <polyline points={linePoints(search.clicks_series, 300, 60)} fill="none" stroke="#3b82f6" strokeWidth="2" vectorEffect="non-scaling-stroke" />
@@ -50,12 +50,13 @@ function Figure({ label, value, delta }: { label: string; value: string; delta: 
   )
 }
 
-/** Lo que pasa con el trabajo, en una línea: sólo lo que quien mira puede leer. */
+/** Lo que pasa con el trabajo, en una línea: sólo lo que quien mira puede leer y no es ya el motivo principal. */
 function workFacts(row: ClientStatusRow): { text: string; tone?: "bad" | "warn" }[] {
   const facts: { text: string; tone?: "bad" | "warn" }[] = []
-  if (row.uptime?.alert === "down") facts.push({ text: "Web caída", tone: "bad" })
-  if (row.tasks?.overdue) facts.push({ text: `${row.tasks.overdue} ${row.tasks.overdue === 1 ? "tarea vencida" : "tareas vencidas"}`, tone: "bad" })
-  if (row.digest) {
+  const main = row.next_step?.kind
+  if (row.uptime?.alert === "down" && main !== "web_down") facts.push({ text: "Web caída", tone: "bad" })
+  if (row.tasks?.overdue && main !== "overdue") facts.push({ text: `${row.tasks.overdue} ${row.tasks.overdue === 1 ? "tarea vencida" : "tareas vencidas"}`, tone: "bad" })
+  if (row.digest && !main?.startsWith("digest")) {
     facts.push(row.digest.state === "late" ? { text: "Resumen atrasado", tone: "bad" }
       : row.digest.state === "due" ? { text: "Toca enviar resumen", tone: "warn" } : { text: "Resumen al día" })
   }
@@ -77,6 +78,8 @@ export function ClientCard({ row, days, pinned, onTogglePin, searchReady }: {
   const search = item?.search
   const domain = panelDomain(item)
   const base = `/clients/${status.client_id}`
+  const step = stepView(status)
+  const facts = workFacts(status)
   return (
     <article aria-label={status.client_name} className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
       <header className="flex items-start gap-2">
@@ -85,23 +88,42 @@ export function ClientCard({ row, days, pinned, onTogglePin, searchReady }: {
           <h3 className="truncate text-sm font-semibold"><Link to={base} title={status.client_name} className="hover:underline">{status.client_name}</Link></h3>
           {domain && <p className="truncate text-xs text-muted-foreground" title={domain}>{domain}</p>}
         </div>
-        <TrendBadge item={item} />
+        <ClientStatusBadge status={status.status} />
         <Button type="button" variant="ghost" size="sm" className="-mr-2 -mt-1 px-2" aria-pressed={pinned} onClick={onTogglePin}
           aria-label={`${pinned ? "Quitar de fijados" : "Fijar arriba"}: ${status.client_name}`} title={pinned ? "Quitar de fijados" : "Fijar arriba (sólo para ti)"}>
           {pinned ? <PinOff className="h-4 w-4 text-brand" /> : <Pin className="h-4 w-4 text-muted-foreground" />}
         </Button>
       </header>
 
+      <div className="space-y-1">
+        <p className="text-sm font-medium" title={status.reasons.join(" · ")}>
+          {status.reasons[0] ?? <span className="font-normal text-muted-foreground">{status.status === "no_data" ? "Sin señales que medir" : "Ninguna señal preocupa"}</span>}
+          {status.reasons.length > 1 && <span className="font-normal text-muted-foreground"> +{status.reasons.length - 1}</span>}
+        </p>
+        {step.text && <p className="line-clamp-2 text-xs" title={step.text}>{step.text}</p>}
+        <p className="flex flex-wrap items-baseline justify-between gap-x-3 text-xs text-muted-foreground">
+          <span>{[step.owner, step.when].filter(Boolean).join(" · ")}</span>
+          {status.next_step && <Link to={step.action.href} aria-label={`${step.action.label}: ${status.client_name}`} className="font-medium text-brand hover:underline">{step.action.label}</Link>}
+        </p>
+        {facts.length > 0 && (
+          <p className="text-xs text-muted-foreground">
+            {facts.map((fact, i) => (
+              <span key={fact.text}>{i > 0 && " · "}<span className={fact.tone && FACT_TONE[fact.tone]}>{fact.text}</span></span>
+            ))}
+          </p>
+        )}
+      </div>
+
       {search ? (
-        <>
+        <div className="mt-auto space-y-2 border-t border-border pt-3">
           <div>
-            <p className="flex flex-wrap items-baseline gap-x-2">
-              <span className="mono !text-2xl font-bold">{formatInt(search.clicks)}</span>
+            <div className="flex flex-wrap items-baseline gap-x-2">
+              <span className="mono !text-lg font-semibold">{formatInt(search.clicks)}</span>
               <span className="text-xs text-muted-foreground">clics</span>
               <DeltaBadge value={search.clicks_change_pct} suffix=" %" digits={1} />
-              <span className="ml-auto text-xs text-muted-foreground">antes {formatInt(search.clicks_previous)}</span>
-            </p>
-            <p className="mt-0.5 text-xs text-muted-foreground">
+              <span className="ml-auto self-center"><TrendBadge item={item} /></span>
+            </div>
+            <p className="text-xs text-muted-foreground">
               {item.stale ? <span className={FACT_TONE.warn}>Sin datos nuevos desde el {formatShortDay(search.as_of)}</span>
                 : <>Mejor que el periodo anterior en <strong className="font-semibold text-foreground">{search.better_days}</strong> de {days} días</>}
             </p>
@@ -112,36 +134,22 @@ export function ClientCard({ row, days, pinned, onTogglePin, searchReady }: {
             <Figure label="CTR" value={formatShare(search.ctr)} delta={<DeltaBadge value={search.ctr_change} suffix="" digits={2} />} />
             <Figure label="Posición" value={formatPosition(search.position)} delta={<DeltaBadge value={search.position_change} invert suffix="" digits={1} />} />
           </dl>
-        </>
+        </div>
       ) : (
-        <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
+        <p className="mt-auto border-t border-border pt-3 text-xs text-muted-foreground">
           {!searchReady ? "Sin cifras de Google por ahora." : item?.site_url
             ? "Importando Search Console: las cifras salen tras la próxima pasada diaria."
-            : <span>Sin Search Console. <Link to={`${base}?tab=ajustes`} className="text-brand hover:underline">Añadir en Ajustes</Link></span>}
-        </div>
+            : <>Sin Search Console. <Link to={`${base}?tab=ajustes`} className="text-brand hover:underline">Añadir en Ajustes</Link></>}
+        </p>
       )}
 
-      <footer className="mt-auto space-y-2 border-t border-border pt-3 text-xs">
-        <div className="flex items-start gap-2">
-          <ClientStatusBadge status={status.status} />
-          <p className="min-w-0 flex-1 truncate pt-0.5" title={status.reasons.join(" · ")}>
-            {status.reasons[0] ?? <span className="text-muted-foreground">{status.status === "no_data" ? "Sin señales que medir" : "Ninguna señal preocupa"}</span>}
-          </p>
-          {status.reasons.length > 1 && <span className="shrink-0 pt-0.5 text-muted-foreground">+{status.reasons.length - 1}</span>}
-        </div>
-        <p className="text-muted-foreground">
-          {workFacts(status).map((fact, i) => (
-            <span key={fact.text}>{i > 0 && " · "}<span className={fact.tone && FACT_TONE[fact.tone]}>{fact.text}</span></span>
-          ))}
-        </p>
-        <nav aria-label={`Ir a ${status.client_name}`} className="flex flex-wrap gap-x-3 gap-y-1 text-brand">
-          <Link to={base} className="hover:underline">Ficha</Link>
-          {status.tasks && <Link to={`${base}?tab=tareas`} className="hover:underline">Tareas</Link>}
-          <Link to={`${base}?tab=metricas`} className="hover:underline">Métricas</Link>
-          {item?.site_url && <Link to={`${base}?tab=control_seo`} className="hover:underline">Control SEO</Link>}
-          {item?.site_url && <Link to={`${base}?tab=control_seo&vista=cronograma`} className="hover:underline">Cronograma</Link>}
-        </nav>
-      </footer>
+      <nav aria-label={`Ir a ${status.client_name}`} className="flex flex-wrap gap-x-3 gap-y-1 border-t border-border pt-3 text-xs text-brand">
+        <Link to={base} className="hover:underline">Ficha</Link>
+        {status.tasks && <Link to={`${base}?tab=tareas`} className="hover:underline">Tareas</Link>}
+        <Link to={`${base}?tab=metricas`} className="hover:underline">Métricas</Link>
+        {item?.site_url && <Link to={`${base}?tab=control_seo`} className="hover:underline">Control SEO</Link>}
+        {item?.site_url && <Link to={`${base}?tab=control_seo&vista=cronograma`} className="hover:underline">Cronograma</Link>}
+      </nav>
     </article>
   )
 }

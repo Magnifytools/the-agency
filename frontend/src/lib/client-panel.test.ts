@@ -39,7 +39,7 @@ describe("panel de clientes", () => {
   it("lee la URL y vuelve al valor por defecto si no lo conoce", () => {
     expect([parsePeriod("7"), parsePeriod("30"), parsePeriod(null)]).toEqual([7, 28, 28])
     expect([parseTrend("down"), parseTrend("x")]).toEqual(["down", "all"])
-    expect([parseSort("name"), parseSort("x")]).toEqual(["name", "drops"])
+    expect([parseSort("name"), parseSort("x")]).toEqual(["name", "status"])
   })
   it("pinta la línea desde cero, también sin clics", () => {
     expect(linePoints([0, 5, 10], 100, 60)).toBe("0.0,60.0 50.0,30.0 100.0,0.0")

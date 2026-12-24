@@ -25,20 +25,20 @@ export const APP_NEWS: AppNews[] = [
     id: "2026-12-panel-clientes",
     date: "2026-12-24",
     title: "Novedad: todos los clientes de un vistazo",
-    intro: "Clientes abre ahora con un panel: cómo va el tráfico de Google de cada uno, qué necesita atención y cómo está su trabajo, sin entrar en cada ficha.",
+    intro: "Clientes abre ahora diciendo qué cliente necesita atención, por qué, quién lo lleva y para cuándo, con el botón para ir a resolverlo. Y cómo va cada uno sin entrar en su ficha.",
     module: "clients",
     items: [
       {
-        title: "Una tarjeta por cliente",
-        body: "Clics, impresiones, CTR y posición con su cambio frente al periodo anterior, la línea día a día y debajo el estado, las tareas vencidas, el resumen y las horas del mes. Desde la tarjeta vas a la ficha, Métricas, Control SEO o el Cronograma.",
+        title: "Lo que pide atención, arriba",
+        body: "Tareas vencidas o bloqueadas, seguimientos sin hacer, informes atrasados, webs caídas o caídas de tráfico, con su responsable y su fecha. El botón te lleva a la tarea, a lo que la bloquea, al resumen o al cronograma.",
       },
       {
-        title: "Todas las webs y lo que necesita atención",
-        body: "Arriba, la suma de todas las webs en una gráfica. Debajo, los clientes en Actuar o Vigilar con su motivo.",
+        title: "Una tarjeta por cliente",
+        body: "Primero su estado, el próximo paso y las horas del mes; debajo, los clics, impresiones, CTR y posición de Google con su cambio y la línea día a día. Métricas y Control SEO están a un clic.",
       },
       {
         title: "Filtra, ordena y fija",
-        body: "7 días, 28 días o 3 meses; suben, estables o bajan; mayores caídas primero o el orden que quieras. La chincheta deja arriba los clientes que miras a diario, sólo para ti.",
+        body: "Con incidencias o al día; si suben, están estables o bajan; y el orden que quieras. El tráfico, a 7 días, 28 días o 3 meses. La chincheta deja arriba los clientes que miras a diario, sólo para ti.",
       },
       {
         title: "¿Prefieres la tabla?",

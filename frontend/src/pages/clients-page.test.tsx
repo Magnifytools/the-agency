@@ -212,11 +212,12 @@ describe("ClientsPage recovery states", () => {
     ])
     showPortfolio()
 
-    const attention = within(await screen.findByRole("region", { name: "Necesitan atención" }))
-    expect(attention.getAllByRole("listitem")).toHaveLength(1)
+    const attention = within(await screen.findByRole("region", { name: "Necesita atención" }))
+    expect(attention.getByRole("link", { name: "Cliente urgente" })).toHaveAttribute("href", "/clients/4")
     expect(attention.getByText("3 tareas vencidas")).toBeInTheDocument()
     expect(attention.getByText("y 1 motivo más")).toBeInTheDocument()
     expect(screen.getByRole("article", { name: "Cliente tranquilo" })).toHaveTextContent("Ninguna señal preocupa")
+    expect(screen.queryByRole("region", { name: "También piden atención" })).toBeNull()
   })
 
   it("shows a long intermediary name as wrapping provenance below the client", async () => {

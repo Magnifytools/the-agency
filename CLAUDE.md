@@ -1258,9 +1258,11 @@ admin_users, admin_settings
   de esa cadencia; `digest` = la peor, por compatibilidad), tareas vencidas (≥ 3 =
   Actuar; las tareas en espera no cuentan), seguimientos con el cliente
   vencidos y consumo de la cuota del mes (sólo admin, ≥ 90 % / ≥ 110 %).
-- **Panel de clientes** (24 dic 2026, idea de Onsite): la Cartera es un panel con la
-  suma de todas las webs, «Necesitan atención» (Actuar/Vigilar) y una tarjeta por
-  cliente (o «Tabla», `modo=tabla`). El estado sale de `/portfolio`; el tráfico, de
+- **Panel de clientes** (24 dic 2026, idea de Onsite): la Cartera es una portada de
+  operaciones: arriba el cliente que más atención pide (motivo, siguiente paso,
+  responsable, fecha y botón) junto a la suma del tráfico; «También piden atención»
+  (el resto de Actuar/Vigilar) y una tarjeta por cliente (o «Tabla», `modo=tabla`),
+  con el trabajo delante del tráfico. El estado sale de `/portfolio`; el tráfico, de
   `GET /api/clients/search-panel?cohort&days=7|28|90` (lectura de `clients`,
   `services/client_panel.py`): SÓLO `gsc_daily`, ventana `seo_window` por web (con 28
   días, la misma cifra que el estado), serie diaria y días mejores que el periodo
@@ -1270,10 +1272,20 @@ admin_users, admin_settings
   (`seo_traffic.OUTDATED_AFTER_DAYS`): «Datos parados», fuera del filtro y al final del
   orden; en el estado es Vigilar («Sin datos nuevos de Google…»), nunca una caída vieja. El
   estado y sus motivos son siempre de 28 días, aunque se cambie el periodo. URL:
-  `dias`, `tendencia`, `orden`, `modo`. Fijados por persona en
+  `dias`, `estado` (`pending|ok`), `tendencia`, `orden`, `modo`. Fijados por persona en
   `users.preferences.clients_pinned`. Front: `client-portfolio.tsx`,
   `components/clients/panel/`, `lib/client-panel.ts`. Sin favicons (pedirlos fuera
   diría a un tercero qué clientes tenemos): iniciales con color. Grupos, sin hacer.
+- **Siguiente paso** (`next_step`, `services/client_next_step.py`): el motivo principal
+  (`main_reason`) con nombre y fecha, sin columnas nuevas: la tarea vencida más antigua
+  (y la abierta de la que depende: el botón va a ésa, «Ver bloqueo»), el seguimiento sin
+  hacer (`waiting_for`), el resumen (responsable de la política; plazo = fin del periodo
+  + 5 días) o la web/tráfico/cuota (responsables de los proyectos activos, con lectura de
+  `projects`); sin motivos, la próxima tarea con fecha. `owner_visible: false` = quien
+  mira no puede saberlo (no se dice «Sin responsable»). A igual nivel manda lo operativo
+  y el tráfico va al final (`_KINDS`): decide el orden de los motivos y de la cartera.
+  Un motivo nuevo necesita su clase en `_KINDS` y su enlace en `stepView`
+  (`lib/client-panel.ts`).
 - **No lee comunicaciones** (decisión de David): no añadas esa señal.
 - Cada señal se calcula sólo si quien mira puede leer su fuente; sin ninguna
   señal el estado es `no_data`, nunca un "Bien" inventado.

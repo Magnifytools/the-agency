@@ -6,8 +6,8 @@ import { LayoutGrid, Search, Table2 } from "lucide-react"
 import { useAuth } from "@/context/auth-context"
 import { clientStatusApi, usersApi } from "@/lib/api"
 import {
-  PANEL_PERIODS, PANEL_SORTS, PANEL_TRENDS, panelRows, parsePeriod, parseSort, parseTrend, searchRows, sortRows,
-  togglePin, trendCounts, trendGroup, type PanelRow,
+  filterHealth, PANEL_HEALTH, PANEL_PERIODS, PANEL_SORTS, PANEL_TRENDS, panelRows, parseHealth, parsePeriod, parseSort,
+  parseTrend, searchRows, sortRows, stepView, togglePin, trendCounts, trendGroup, type PanelRow,
 } from "@/lib/client-panel"
 import { formatInt, formatPosition, formatShare } from "@/lib/seo-control"
 import type { ClientCohort } from "@/lib/types"
@@ -18,20 +18,22 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ClientStatusBadge, ClientStatusReasons, DigestCell, WorkCell } from "@/components/clients/client-status"
 import { DeltaBadge } from "@/components/clients/delta-badge"
 import { ClientCard, TrendBadge } from "@/components/clients/panel/client-card"
-import { NeedsAttention, PanelTotal } from "@/components/clients/panel/panel-summary"
+import { FocusCard, FollowUp, PanelTotal } from "@/components/clients/panel/panel-summary"
 
 const STALE_TIME = 60_000
 
 /**
- * Cartera: el panel con todos los clientes activos de un vistazo. Suma de todas las
- * webs, lo que necesita atención y una tarjeta (o fila) por cliente. Periodo, filtro,
- * orden y modo viven en la URL; los fijados, en las preferencias de cada persona.
+ * Cartera de operaciones: arriba el cliente que más atención pide, con su siguiente
+ * paso, y la suma del tráfico; debajo el resto de incidencias y una tarjeta (o fila)
+ * por cliente. Manda el trabajo; el tráfico acompaña y su detalle está a un clic.
+ * Periodo, filtros, orden y modo viven en la URL; los fijados, en las preferencias.
  */
 export function ClientPortfolio({ cohort }: { cohort: ClientCohort }) {
   const [params, setParams] = useSearchParams()
   const [text, setText] = useState("")
   const days = parsePeriod(params.get("dias"))
   const trend = parseTrend(params.get("tendencia"))
+  const health = parseHealth(params.get("estado"))
   const sort = parseSort(params.get("orden"))
   const table = params.get("modo") === "tabla"
   const setParam = (key: string, value: string | null) => setParams((previous) => {
@@ -69,8 +71,9 @@ export function ClientPortfolio({ cohort }: { cohort: ClientCohort }) {
 
   const panel = searchQuery.data
   const found = searchRows(panelRows(statuses, panel?.items), text)
-  const counts = trendCounts(found)
-  const rows = sortRows(trend === "all" ? found : found.filter((row) => trendGroup(row.item) === trend), sort)
+  const healthy = filterHealth(found, health)
+  const counts = trendCounts(healthy)
+  const rows = sortRows(trend === "all" ? healthy : healthy.filter((row) => trendGroup(row.item) === trend), sort)
   const pinned = rows.filter((row) => pins.includes(row.status.client_id))
   const rest = rows.filter((row) => !pins.includes(row.status.client_id))
   // Las cifras en pantalla pueden ser aún las del periodo anterior: el texto dice el suyo.
@@ -86,39 +89,49 @@ export function ClientPortfolio({ cohort }: { cohort: ClientCohort }) {
 
   return (
     <div className="space-y-5" aria-busy={searchQuery.isFetching}>
-      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Periodo">
-        {PANEL_PERIODS.map((period) => (
-          <Button key={period.days} type="button" size="sm" variant={days === period.days ? "secondary" : "ghost"} aria-pressed={days === period.days}
-            onClick={() => setParam("dias", period.days === 28 ? null : String(period.days))}>{period.label}</Button>
-        ))}
-        <span className="text-xs text-muted-foreground">frente al periodo anterior</span>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]">
+        <FocusCard rows={statuses} />
+        <section aria-label="Tráfico de Google" className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold">Tráfico de Google{panel?.total && <span className="font-normal text-muted-foreground"> · {panel.total.sites} {panel.total.sites === 1 ? "web" : "webs"}</span>}</h2>
+            <div className="flex gap-1" role="group" aria-label="Periodo">
+              {PANEL_PERIODS.map((period) => (
+                <Button key={period.days} type="button" size="sm" variant={days === period.days ? "secondary" : "ghost"} aria-pressed={days === period.days}
+                  onClick={() => setParam("dias", period.days === 28 ? null : String(period.days))}>{period.label}</Button>
+              ))}
+            </div>
+          </div>
+          {searchQuery.isError ? (
+            <div role="alert" className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
+              <span>No se pudo cargar el tráfico de Google. El resto del panel está al día.</span>
+              <Button variant="outline" size="sm" onClick={() => void searchQuery.refetch()}>Reintentar</Button>
+            </div>
+          ) : searchQuery.isLoading ? <p role="status" className="text-sm text-muted-foreground">Cargando el tráfico de Google…</p>
+            : panel?.total ? <PanelTotal total={panel.total} />
+            : <p className="text-sm text-muted-foreground">Ninguna web de este grupo tiene cifras de Google todavía.</p>}
+        </section>
       </div>
+      <FollowUp rows={statuses} />
 
-      {searchQuery.isError && (
-        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3 text-sm text-muted-foreground">
-          <span>No se pudo cargar el tráfico de Google. El resto del panel está al día.</span>
-          <Button variant="outline" size="sm" onClick={() => void searchQuery.refetch()}>Reintentar</Button>
-        </div>
-      )}
-      {searchQuery.isLoading && <p role="status" className="text-sm text-muted-foreground">Cargando el tráfico de Google…</p>}
-      {panel?.total && <PanelTotal total={panel.total} />}
-      <NeedsAttention rows={statuses} />
-
+      <h2 className="border-t border-border pt-5 text-sm font-semibold">Todos los clientes</h2>
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative w-full sm:w-64">
           <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted-foreground" aria-hidden="true" />
           <Input type="search" aria-label="Buscar cliente o web" placeholder="Buscar cliente o web" className="pl-9" value={text} onChange={(event) => setText(event.target.value)} />
         </div>
-        <div className="flex flex-wrap gap-1" role="group" aria-label="Tendencia">
-          {PANEL_TRENDS.map((item) => (
-            <Button key={item.value} type="button" size="sm" variant={trend === item.value ? "secondary" : "ghost"} aria-pressed={trend === item.value}
-              onClick={() => setParam("tendencia", item.value === "all" ? null : item.value)}>
-              {item.label} <span className="ml-1 text-muted-foreground">{counts[item.value]}</span>
+        <div className="flex flex-wrap gap-1" role="group" aria-label="Estado">
+          {PANEL_HEALTH.map((item) => (
+            <Button key={item.value} type="button" size="sm" variant={health === item.value ? "secondary" : "ghost"} aria-pressed={health === item.value}
+              onClick={() => setParam("estado", item.value === "all" ? null : item.value)}>
+              {item.label} <span className="ml-1 text-muted-foreground">{filterHealth(found, item.value).length}</span>
             </Button>
           ))}
         </div>
-        <div className="flex items-center gap-2 sm:ml-auto">
-          <Select aria-label="Ordenar" value={sort} onChange={(event) => setParam("orden", event.target.value === "drops" ? null : event.target.value)}>
+        <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+          <Select aria-label="Tráfico" className="w-full sm:w-auto" value={trend} onChange={(event) => setParam("tendencia", event.target.value === "all" ? null : event.target.value)}>
+            {PANEL_TRENDS.map((item) => <option key={item.value} value={item.value}>{item.value === "all" ? item.label : `${item.label} (${counts[item.value]})`}</option>)}
+          </Select>
+          <Select aria-label="Ordenar" className="w-full sm:w-auto" value={sort} onChange={(event) => setParam("orden", event.target.value === "status" ? null : event.target.value)}>
             {PANEL_SORTS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
           </Select>
           <div className="flex gap-1" role="group" aria-label="Modo">
@@ -204,7 +217,8 @@ function PanelTable({ rows }: { rows: PanelRow[] }) {
         <TableHeader>
           <TableRow>
             <TableHead>Cliente</TableHead>
-            <TableHead>Estado</TableHead>
+            <TableHead>Estado y próximo paso</TableHead>
+            <TableHead>Responsable y fecha</TableHead>
             <TableHead>Clics</TableHead>
             <TableHead>Impresiones</TableHead>
             <TableHead>CTR</TableHead>
@@ -216,10 +230,12 @@ function PanelTable({ rows }: { rows: PanelRow[] }) {
         <TableBody>
           {rows.map(({ status, item }) => {
             const search = item?.search
+            const step = stepView(status)
             return (
               <TableRow key={status.client_id} className="align-top">
                 <TableCell><Link to={`/clients/${status.client_id}`} className="font-medium text-brand hover:underline">{status.client_name}</Link></TableCell>
-                <TableCell className="min-w-56 space-y-1"><ClientStatusBadge status={status.status} /><ClientStatusReasons row={status} limit={3} /></TableCell>
+                <TableCell className="min-w-56 space-y-1"><ClientStatusBadge status={status.status} /><ClientStatusReasons row={status} limit={3} />{step.text && <p className="text-xs text-muted-foreground">{step.text}</p>}</TableCell>
+                <TableCell className="min-w-36 space-y-0.5 text-xs">{step.owner && <p className="font-medium">{step.owner}</p>}{step.when && <p className="text-muted-foreground">{step.when}</p>}<Link to={step.action.href} aria-label={`${step.action.label}: ${status.client_name}`} className="text-brand hover:underline">{step.action.label}</Link></TableCell>
                 {search ? <>
                   <TableCell className="space-y-1"><p className="mono">{formatInt(search.clicks)}</p><DeltaBadge value={search.clicks_change_pct} suffix=" %" digits={1} /> <TrendBadge item={item} /></TableCell>
                   <TableCell className="space-y-1"><p className="mono">{formatInt(search.impressions)}</p><DeltaBadge value={search.impressions_change_pct} suffix=" %" digits={0} /></TableCell>

@@ -187,12 +187,29 @@ export interface ClientDashboard {
 export type ClientStatusLevel = "ok" | "watch" | "act" | "no_data"
 
 /** Estado explicado de un cliente: una fila de la cartera. */
+export interface ClientNextStep {
+  kind: "overdue" | "followup" | "next" | "digest_monthly" | "digest_weekly" | "budget"
+    | "web_down" | "web_blocked" | "web_changes" | "seo" | "seo_stale"
+  /** Sólo en los pasos de tarea. */
+  title: string | null
+  task_id: number | null
+  owner: string | null
+  /** false = quien mira no puede saber quién lo lleva (no es «sin responsable»). */
+  owner_visible: boolean
+  date: string | null
+  waiting_for: string | null
+  /** Tarea abierta de la que depende ésta. */
+  blocked_by: { id: number; title: string } | null
+}
+
 export interface ClientStatusRow {
   client_id: number
   client_name: string
   status: ClientStatusLevel
   /** Motivos de Vigilar/Actuar, lo que pide actuar primero. */
   reasons: string[]
+  /** Qué hacer con el motivo principal (o la próxima tarea si nada preocupa). null = nada que proponer. */
+  next_step?: ClientNextStep | null
   seo: {
     source: "search_console"
     clicks: number
