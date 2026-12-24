@@ -32,7 +32,7 @@ it("starts unselected, explains exclusions, and sends only selected monthly peri
   expect(monthly).not.toBeChecked()
   expect(screen.getByRole("button", {name: "Preparar selección (0)"})).toBeDisabled()
   expect(screen.getByRole("checkbox", {name: /^Preparar Cliente 3\b/})).toBeDisabled()
-  expect(screen.getByText("Falta configurar los resúmenes y el responsable")).toBeInTheDocument()
+  expect(screen.getByText("Falta configurar los reportes y el responsable")).toBeInTheDocument()
   expect(screen.queryByLabelText("Responsabilidad")).not.toBeInTheDocument()
   fireEvent.click(monthly)
   fireEvent.click(screen.getByRole("button", {name: "Preparar selección (1)"}))
@@ -91,11 +91,11 @@ it("network uncertainty requires a fresh preview before another attempt", async 
 it("read-only users can inspect reasons without preparing anything", async () => {
   mocks.auth.write = false
   setup()
-  expect(await screen.findByText("Falta configurar los resúmenes y el responsable")).toBeInTheDocument()
-  expect(screen.getByRole("heading", {name: "Resúmenes pendientes"})).toBeInTheDocument()
+  expect(await screen.findByText("Falta configurar los reportes y el responsable")).toBeInTheDocument()
+  expect(screen.getByRole("heading", {name: "Reportes pendientes"})).toBeInTheDocument()
   expect(screen.getByRole("button", {name: "Actualizar datos"})).not.toBeDisabled()
   expect(screen.queryByRole("checkbox", {name: /^Preparar Cliente 1\b/})).not.toBeInTheDocument()
-  expect(screen.queryByLabelText("Tono de los nuevos resúmenes")).not.toBeInTheDocument()
+  expect(screen.queryByLabelText("Tono de los nuevos reportes")).not.toBeInTheDocument()
   expect(screen.queryByText(/seleccionados · Máximo 50/)).not.toBeInTheDocument()
   expect(screen.queryByRole("button", {name: /Preparar selección/})).not.toBeInTheDocument()
 })
@@ -200,8 +200,8 @@ it("lists both cadences of one client as separate rows and keys results by perio
     {client_id: 4, period_start: "2026-09-07", period_end: "2026-09-13", outcome: "skipped", reason: "policy_disabled"},
   ]})
   setup()
-  const monthly = await screen.findByRole("checkbox", {name: "Preparar Cliente 4 · Informe mensual"})
-  const weekly = screen.getByRole("checkbox", {name: "Preparar Cliente 4 · Seguimiento semanal"})
+  const monthly = await screen.findByRole("checkbox", {name: "Preparar Cliente 4 · Reporte mensual"})
+  const weekly = screen.getByRole("checkbox", {name: "Preparar Cliente 4 · Reporte semanal"})
   fireEvent.click(monthly)
   expect(weekly).not.toBeChecked()
   fireEvent.click(weekly)
@@ -211,6 +211,14 @@ it("lists both cadences of one client as separate rows and keys results by perio
     expect.objectContaining({client_id: 4, period_start: "2026-09-07", period_end: "2026-09-13"}),
   ]}))
   const results = within(await screen.findByRole("region", {name: "Resultado de la preparación"}))
-  expect(results.getByText("Cliente 4 · Informe mensual").closest("li")).toHaveTextContent("Generado")
-  expect(results.getByText("Cliente 4 · Seguimiento semanal").closest("li")).toHaveTextContent("Omitido")
+  expect(results.getByText("Cliente 4 · Reporte mensual").closest("li")).toHaveTextContent("Generado")
+  expect(results.getByText("Cliente 4 · Reporte semanal").closest("li")).toHaveTextContent("Omitido")
+})
+
+it("an admin opening a notice sees the client even if someone else prepares it", async () => {
+  mocks.auth.admin = true
+  const client = new QueryClient({defaultOptions: {queries: {retry: false}}})
+  render(<QueryClientProvider client={client}><MemoryRouter><DigestCohort clientId={2} expectedPeriod={{start: "2026-08-01", end: "2026-08-31"}} /></MemoryRouter></QueryClientProvider>)
+  await waitFor(() => expect(mocks.preview).toHaveBeenCalledWith("team"))
+  expect(mocks.preview).not.toHaveBeenCalledWith("mine")
 })

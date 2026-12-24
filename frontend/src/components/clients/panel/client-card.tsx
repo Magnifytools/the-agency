@@ -57,8 +57,8 @@ function workFacts(row: ClientStatusRow): { text: string; tone?: "bad" | "warn" 
   if (row.uptime?.alert === "down" && main !== "web_down") facts.push({ text: "Web caída", tone: "bad" })
   if (row.tasks?.overdue && main !== "overdue") facts.push({ text: `${row.tasks.overdue} ${row.tasks.overdue === 1 ? "tarea vencida" : "tareas vencidas"}`, tone: "bad" })
   if (row.digest && !main?.startsWith("digest")) {
-    facts.push(row.digest.state === "late" ? { text: "Resumen atrasado", tone: "bad" }
-      : row.digest.state === "due" ? { text: "Toca enviar resumen", tone: "warn" } : { text: "Resumen al día" })
+    facts.push(row.digest.state === "late" ? { text: "Reporte atrasado", tone: "bad" }
+      : row.digest.state === "due" ? { text: "Toca enviar reporte", tone: "warn" } : { text: "Reporte al día" })
   }
   if (row.month) facts.push({ text: `${row.month.hours.toLocaleString("es-ES")} h este mes` })
   return facts

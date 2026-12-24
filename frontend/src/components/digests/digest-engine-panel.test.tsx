@@ -15,7 +15,7 @@ describe("DigestEnginePanel", () => {
     expect(screen.getByText("5 / 6")).toBeInTheDocument()
     // Sin dato en Engine: una raya, nunca un cero.
     expect(screen.getByText("Curación pendiente").nextSibling).toHaveTextContent("—")
-    await userEvent.click(screen.getByRole("checkbox", { name: "Incluir en el resumen" }))
+    await userEvent.click(screen.getByRole("checkbox", { name: "Incluir en el reporte" }))
     expect(onIncludeChange).toHaveBeenCalledWith(false)
   })
 })

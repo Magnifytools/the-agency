@@ -26,6 +26,7 @@ import { toast } from "sonner"
 import { getErrorMessage } from "@/lib/utils"
 import { useAuth } from "@/context/auth-context"
 import { useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes"
+import { reportLabel } from "@/lib/report-cadence"
 import { usePageTitle } from "@/hooks/use-page-title"
 import { clearDigestGeneration, isConfirmedFailure, newDigestGenerationKey, persistDigestGeneration, readDigestGenerations, type ToneDigestIntent } from "@/lib/digest-generation-recovery"
 
@@ -104,7 +105,7 @@ export default function DigestEditPage() {
     queryFn: () => digestsApi.get(Number(id)),
     enabled: !!id,
   })
-  usePageTitle(digest?.client_name ? `Resumen de ${digest.client_name}` : null)
+  usePageTitle(digest?.client_name ? `Reporte de ${digest.client_name}` : null)
   const toneRecovery = useQuery({
     queryKey: ["digest-tone-recovery", userId, pendingToneIntent?.generation_key],
     queryFn: () => digestsApi.recoverGeneration(pendingToneIntent!.generation_key),
@@ -329,7 +330,7 @@ export default function DigestEditPage() {
   if (isError || !digest) {
     return (
       <div className="text-center py-20">
-        <p role={isError ? "alert" : undefined} className="text-muted-foreground">{isError ? "No se pudo cargar el resumen. Comprueba la conexión y que tengas acceso." : "Resumen no encontrado"}</p>
+        <p role={isError ? "alert" : undefined} className="text-muted-foreground">{isError ? "No se pudo cargar el reporte. Comprueba la conexión y que tengas acceso." : "Reporte no encontrado"}</p>
         {isError && <Button variant="outline" className="mt-4 mr-2" onClick={() => void refetch()}>Reintentar</Button>}
         <Button variant="outline" className="mt-4" onClick={() => navigate("/digests")}>
           Volver
@@ -361,7 +362,7 @@ export default function DigestEditPage() {
           <div>
             <h1 className="text-2xl font-bold">{digest.client_name}</h1>
             <p className="text-muted-foreground text-sm">
-              {digest.period_start} — {digest.period_end}
+              {reportLabel(digest.cadence)} · {digest.period_start} — {digest.period_end}
             </p>
           </div>
         </div>
@@ -381,7 +382,7 @@ export default function DigestEditPage() {
           </Button>}
         </div>
       </div>
-      {canWrite && <p className="text-sm text-muted-foreground">Guardar sobrescribe esta versión mientras no se haya entregado; si ya se entregó, guarda los cambios en una versión nueva y conserva la enviada. No envía el resumen: revisa la vista previa antes de compartirlo.</p>}
+      {canWrite && <p className="text-sm text-muted-foreground">Guardar sobrescribe esta versión mientras no se haya entregado; si ya se entregó, guarda los cambios en una versión nueva y conserva la enviada. No envía el reporte: revisa la vista previa antes de compartirlo.</p>}
 
       {/* Tone selector */}
       <div className="flex gap-4 items-center">
@@ -507,8 +508,8 @@ export default function DigestEditPage() {
 
       </fieldset>
       {previewUnavailable && <p role="alert" className="text-sm text-muted-foreground">Esta versión no tiene contenido para previsualizar.</p>}
-      <p className="text-sm text-muted-foreground">Versión #{digest.id} · Las entregadas y las de otro tono siguen disponibles en Resúmenes.</p>
-      <ConfirmDialog open={pendingTone !== null && canWrite} onOpenChange={(open) => { if (!open) setPendingTone(null) }} title="Crear una versión con otro tono" description="Se guardará tu borrador actual y se generará otra versión. Podrás volver a la anterior desde Resúmenes." confirmLabel="Guardar y generar" onConfirm={() => { if (pendingTone && canWrite) toneChangeMutation.mutate({ sourceId: Number(id), epoch: viewEpoch.current, newTone: pendingTone, content: draftContent(), tone }) }} />
+      <p className="text-sm text-muted-foreground">Versión #{digest.id} · Las entregadas y las de otro tono siguen disponibles en Reportes.</p>
+      <ConfirmDialog open={pendingTone !== null && canWrite} onOpenChange={(open) => { if (!open) setPendingTone(null) }} title="Crear una versión con otro tono" description="Se guardará tu borrador actual y se generará otra versión. Podrás volver a la anterior desde Reportes." confirmLabel="Guardar y generar" onConfirm={() => { if (pendingTone && canWrite) toneChangeMutation.mutate({ sourceId: Number(id), epoch: viewEpoch.current, newTone: pendingTone, content: draftContent(), tone }) }} />
 
       {digest.raw_context && <DigestFacts context={digest.raw_context} />}
       <DigestExternalDelivery digestId={digest.id} unsaved={unsaved} busy={busy} />

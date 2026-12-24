@@ -45,7 +45,7 @@ def policy_digest_period(cadence: str, *, today: date | None = None) -> tuple[da
         return last_closed_weekly_period(today=today)
     if cadence == "monthly":
         return last_closed_monthly_period(today=today)
-    raise ValueError("Cadencia de resumen no válida")
+    raise ValueError("Cadencia de reporte no válida")
 
 
 CADENCES = ("monthly", "weekly")

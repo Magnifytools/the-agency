@@ -22,6 +22,28 @@ export interface AppNews {
 
 export const APP_NEWS: AppNews[] = [
   {
+    id: "2026-12-reportes-update-interno",
+    date: "2026-12-24",
+    title: "Novedad: Reportes y Update interno, por separado",
+    intro: "Lo que recibe el cliente y lo que nos contamos cada noche ya no comparten apartado. «Resúmenes» desaparece del menú y en su lugar hay dos.",
+    module: "digests",
+    items: [
+      {
+        title: "Reportes",
+        body: "Una fila por cliente con su reporte semanal y su reporte mensual: cuál falta, cuál está en borrador y cuál se entregó. Pulsa un cliente para ver sólo los suyos, o elige Semanal o Mensual para ver sólo ese tipo y su historial.",
+      },
+      {
+        title: "Update interno",
+        body: "El cierre de cada día, igual que hasta ahora, con su propio sitio en el menú. Nada cambia al guardarlo ni al enviarlo a Discord.",
+      },
+      {
+        title: "Un solo nombre",
+        body: "El «informe mensual» y el «seguimiento semanal» se llaman ahora reporte mensual y reporte semanal en toda la app. Lo que lee el cliente no cambia.",
+      },
+    ],
+    link: { label: "Ver los reportes", href: "/digests" },
+  },
+  {
     id: "2026-12-panel-clientes",
     date: "2026-12-24",
     title: "Novedad: todos los clientes de un vistazo",

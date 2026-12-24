@@ -11,7 +11,7 @@ interface Props {
   onIncludeChange: (value: boolean) => void
 }
 
-/** Bloque «SEO (Engine)» del resumen semanal: cifras agregadas de la última foto de Engine y si se incluye. */
+/** Bloque «SEO (Engine)» del reporte semanal: cifras agregadas de la última foto de Engine y si se incluye. */
 export function DigestEnginePanel({ engine, include, canWrite, onIncludeChange }: Props) {
   const days = engine.period_days ?? 30
   const ai = engine.ai_visibility
@@ -35,7 +35,7 @@ export function DigestEnginePanel({ engine, include, canWrite, onIncludeChange }
           </h2>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={include} disabled={!canWrite} onChange={(e) => onIncludeChange(e.target.checked)} />
-            Incluir en el resumen
+            Incluir en el reporte
           </label>
         </div>
         <table className="w-full text-sm">

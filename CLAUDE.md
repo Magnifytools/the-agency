@@ -147,8 +147,18 @@ admin_users, admin_settings
   servidor deshizo todo) y no deja la solicitud guardada. Si se queda alguna sin
   confirmar, tras "Comprobar resultado" sin versión aparece "Descartar" (individual
   y selección): sin esa salida, una solicitud que nunca prospera bloqueaba la pantalla.
-- **Bloque "Para entregar"** (`components/digests/digest-monthly-cycle.tsx`,
-  arriba en `/digests`): una fila por cliente externo activo y cadencia
+- **Reportes y Update interno son dos apartados** (decisión de David, 24 dic 2026):
+  `/digests` = **Reportes** (lo que recibe el cliente: semanal y mensual) y
+  `/dailys` = **Update interno** (el cierre de cada día, para el equipo). En la
+  interfaz, "reporte semanal" y "reporte mensual" (antes "seguimiento semanal" e
+  "informe mensual"); en este documento "resumen" de cliente = reporte. Lo que lee
+  el cliente (PDF, email, `/c/:token`) y «Informe SEO local» no cambian de nombre.
+  `tipo=semanal|mensual` y `client_id` en la URL filtran a la vez lo que toca y el
+  historial (`GET /api/digests?cadence=weekly|monthly`; `cadence` en la respuesta
+  sale del periodo, null si es a medida). Piezas en `lib/report-cadence.ts`.
+- **Lo que toca ahora** (`components/digests/report-board.tsx`, antes "Para
+  entregar", arriba en `/digests`): una fila por cliente externo activo con una
+  columna por reporte (lo no encendido sale como "No activado"); por cadencia
   encendida (informe mensual del mes anterior y seguimiento semanal de la última
   semana cerrada), con su estado (Pendiente / Borrador sin entregar / Entregado)
   y una acción. Entregado = entrega externa confirmada
@@ -156,7 +166,7 @@ admin_users, admin_settings
   cuenta. Sin endpoint propio: lee `generation-preview` (Equipo para admins) y
   genera con `generate-cohort`, guardando la clave de recuperación como cohorte.
   "Preparar varios a la vez" (`DigestCohort`) va plegado debajo; se abre solo
-  con un cliente filtrado, un periodo de aviso o una selección pendiente.
+  con un periodo de aviso o una selección pendiente y no sale con un cliente elegido.
 - **Historial**: columna "Entrega al cliente" con `delivered_at` /
   `delivered_by_name` de `GET /api/digests` (`_confirmed_deliveries`: la última
   acción de entrega manda; revocar anula, como `delivery_is_confirmed`). Sin
@@ -629,11 +639,12 @@ admin_users, admin_settings
 
 ## Glosario de la interfaz
 - **Anotar** (capturar) y **Por aclarar** (la lista; ruta `/inbox`).
-- **Cierre del día** (`/dailys`) frente a **resumen** (lo que recibe el cliente).
+- **Update interno** (`/dailys`, el cierre de cada día) frente a **Reportes**
+  (`/digests`, el semanal y el mensual de cada cliente).
 - **Mi agenda** (área Hoy), **cronómetro**, **subtareas**.
 - Borrar algo que está en `change_journal._SPECS` no dice "no se puede deshacer":
   dice que se deshace con ⌘Z.
-- Atajos: G+H Mi agenda, G+R Resúmenes de clientes, G+N Alertas.
+- Atajos: G+H Mi agenda, G+R Reportes, G+N Alertas.
 
 ## Campana
 - Junto a Buscar en la barra lateral y en la barra superior móvil (ya no en

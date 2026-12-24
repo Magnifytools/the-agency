@@ -35,7 +35,7 @@ export function ClientReportProfileCard({ client, canWrite }: Props) {
       </CardHeader>
       <CardContent className="space-y-3">
         <p className="text-sm text-muted-foreground">
-          Decide qué métricas clave salen en la pestaña Métricas y qué secciones llevará el informe mensual.
+          Decide qué métricas clave salen en la pestaña Métricas y qué secciones llevará el reporte mensual.
         </p>
         <div role="radiogroup" aria-label="Tipo de informe" className="grid gap-2 sm:grid-cols-2">
           {REPORT_PROFILES.map((profile) => {

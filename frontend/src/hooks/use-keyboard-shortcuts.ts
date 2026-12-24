@@ -32,7 +32,7 @@ export const SHORTCUT_LABELS: Record<string, string> = {
   goto_leads: "Ir a Pipeline",
   goto_today: "Ir a Mi agenda",
   goto_alerts: "Ir a Alertas",
-  goto_digests: "Ir a Resúmenes de clientes",
+  goto_digests: "Ir a Reportes",
   new_entry: "Nueva entrada",
   show_shortcuts: "Mostrar atajos",
   undo: "Deshacer último cambio",

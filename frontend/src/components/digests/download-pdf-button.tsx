@@ -42,7 +42,7 @@ export async function downloadPdfWithToast(download: () => Promise<PdfFile | nul
   }
 }
 
-/** "Descargar PDF" del resumen: lo mismo que recibe el cliente, en A4. */
+/** "Descargar PDF" del reporte: lo mismo que recibe el cliente, en A4. */
 export function DownloadPdfButton({ download, iconOnly = false, ariaLabel, variant = "outline", size = "default", disabled }: Props) {
   const [busy, setBusy] = useState(false)
 

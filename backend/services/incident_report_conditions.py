@@ -371,13 +371,13 @@ async def collect_report_conditions(db, user_id: int, now: datetime) -> dict[str
         if cadence == "monthly":
             monthly_pending.add(client_id)
         local = cadence == "monthly" and client_id in local_clients
-        what = ("el informe SEO local" if local else "el informe mensual") if cadence == "monthly" else "el seguimiento semanal"
+        what = ("el informe SEO local" if local else "el reporte mensual") if cadence == "monthly" else "el reporte semanal"
         key = f"report_pending:client:{client_id}:{cadence}:{start.isoformat()}:{end.isoformat()}"
         href = (f"/clients/{client_id}?tab=informe_local" if local else
                 f"/digests?client_id={client_id}&period_start={start.isoformat()}&period_end={end.isoformat()}")
         conditions[key] = Condition(
             key=key, kind="report_pending", entity_id=client_id, entity_type="client", entity_key=str(client_id),
-            title=f"Resumen pendiente: {name}"[:255],
+            title=f"Reporte pendiente: {name}"[:255],
             message=f"Falta preparar {what} del {start:%d/%m/%Y} al {end:%d/%m/%Y}.",
             href=href, fingerprint=_fingerprint(key),
         )
@@ -463,14 +463,14 @@ async def _collect_unsent_monthly(db, user_id: int, today, *, skip_clients: set[
                 message = (f"El informe SEO local de {month} está preparado (versión #{local[row.id]}), "
                            "pero nadie lo ha marcado como entregado.")
         elif digest_id is None:
-            message = f"Falta preparar y entregar el resumen de {month}."
+            message = f"Falta preparar y entregar el reporte de {month}."
             href = f"/digests?client_id={row.id}&period_start={start.isoformat()}&period_end={end.isoformat()}"
         else:
-            message = f"El resumen de {month} está preparado (versión #{digest_id}), pero nadie ha confirmado que se entregó al cliente."
+            message = f"El reporte de {month} está preparado (versión #{digest_id}), pero nadie ha confirmado que se entregó al cliente."
             href = f"/digests/{digest_id}/edit"
         conditions[key] = Condition(
             key=key, kind=REPORT_UNSENT, entity_id=row.id, entity_type="client", entity_key=str(row.id),
-            title=f"Resumen mensual sin entregar: {row.name}"[:255], message=message, href=href,
+            title=f"Reporte mensual sin entregar: {row.name}"[:255], message=message, href=href,
             fingerprint=_fingerprint(key),
         )
     return conditions

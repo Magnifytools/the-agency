@@ -2,6 +2,8 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { Link, MemoryRouter } from "react-router-dom"
 import { beforeEach, expect, it, vi } from "vitest"
+import { businessDateString } from "@/lib/dates"
+import { lastClosedPeriod } from "@/lib/report-cadence"
 import DigestsPage from "./digests-page"
 const mocks = vi.hoisted(() => ({ api: {list: vi.fn(), render: vi.fn(), generate: vi.fn(), recoverGeneration: vi.fn(), updateStatus: vi.fn(), delete: vi.fn()}, clients: vi.fn(), policy: vi.fn(), deliver: vi.fn(), send: vi.fn(), auth: { id: 1, write: true, admin: true } }))
 vi.mock("@/lib/api", () => ({digestsApi: mocks.api, clientsApi: {listAll: mocks.clients}, discordApi: {sendDigest: mocks.send}}))
@@ -47,7 +49,7 @@ it("blocks an assigned member whose digest permission is unavailable", async () 
   setup()
   fireEvent.click(await screen.findByRole("button", {name: "Preparar uno"}))
   fireEvent.change(screen.getByLabelText("Cliente"), {target: {value: "1"}})
-  expect(await screen.findByText(/Ya no puedes preparar resúmenes/)).toBeInTheDocument()
+  expect(await screen.findByText(/Ya no puedes preparar reportes/)).toBeInTheDocument()
   expect(screen.getByRole("button", {name: "Generar borrador"})).toBeDisabled()
   expect(mocks.api.generate).not.toHaveBeenCalled()
 }, 15000)
@@ -64,8 +66,8 @@ it("offers deletion only when the server confirms the version can be deleted", a
 it("names each summary action and explains that generation creates a draft", async () => {
   setup()
   const acme = (await screen.findByRole("cell", {name: "Acme"})).closest("tr")!
-  expect(within(acme).getByRole("button", {name: "Editar resumen de Acme, versión #10"})).toBeInTheDocument()
-  expect(within(acme).getByRole("button", {name: "Más acciones del resumen de Acme, versión #10"})).toBeInTheDocument()
+  expect(within(acme).getByRole("button", {name: "Editar reporte de Acme, versión #10"})).toBeInTheDocument()
+  expect(within(acme).getByRole("button", {name: "Más acciones del reporte de Acme, versión #10"})).toBeInTheDocument()
   expect(menuItems(acme)).toEqual(["Vista previa", "Descargar PDF", "Copiar para Slack", "Copiar para email (texto)", "Discord interno…", "Eliminar"])
   fireEvent.click(screen.getByRole("button", {name: "Preparar uno"}))
   expect(screen.getByText(/generar no envía ningún mensaje/i)).toBeInTheDocument()
@@ -80,7 +82,7 @@ it("clears an exact incident period when returning to current periods on the sam
   setup("/digests?client_id=1&period_start=2026-08-01&period_end=2026-08-31")
   await screen.findByText("Período esperado 2026-08-01 — 2026-08-31")
   fireEvent.click(screen.getByRole("link", {name: "Ver períodos actuales"}))
-  await screen.findByText("Selección de clientes")
+  await waitFor(() => expect(screen.queryByText(/Período esperado/)).not.toBeInTheDocument())
   expect(mocks.api.list).toHaveBeenLastCalledWith(expect.objectContaining({client_id: 1, period_from: undefined, period_to: undefined}))
 })
 it("keeps individual generation and removes the unreviewed generate-all action", async () => {
@@ -90,8 +92,11 @@ it("keeps individual generation and removes the unreviewed generate-all action",
   expect(screen.queryByTitle("Marcar como enviado (histórico)")).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole("button", {name: "Preparar uno"}))
   fireEvent.change(screen.getByLabelText("Cliente"), {target: {value: "1"}})
+  // El mes anterior o la última semana cerrada, con sus fechas a la vista.
+  fireEvent.change(screen.getByLabelText("Reporte"), {target: {value: "monthly"}})
+  const {start, end} = lastClosedPeriod("monthly", businessDateString())
   fireEvent.click(screen.getByRole("button", {name: "Generar borrador"}))
-  await waitFor(() => expect(mocks.api.generate).toHaveBeenCalledWith({generation_key: expect.stringMatching(/^[A-Za-z0-9_-]{16,64}$/), client_id: 1, tone: "cercano", period_start: undefined, period_end: undefined}))
+  await waitFor(() => expect(mocks.api.generate).toHaveBeenCalledWith({generation_key: expect.stringMatching(/^[A-Za-z0-9_-]{16,64}$/), client_id: 1, tone: "cercano", period_start: start, period_end: end}))
 })
 it("recovers an uncertain individual request after reload and retries the same key", async () => {
   const generationKey = "individual-recovery-key"
@@ -118,7 +123,7 @@ it("a definitive 502 from the server does not leave the request stuck", async ()
   const generationKey = "individual-invalid-key"
   localStorage.setItem(`agency:digest-generation:1:${generationKey}`, JSON.stringify({ kind: "individual", operation_key: generationKey, generation_key: generationKey, client_id: 1, tone: "formal" }))
   mocks.api.recoverGeneration.mockRejectedValueOnce({ response: { status: 404 } })
-  mocks.api.generate.mockRejectedValueOnce({ response: { status: 502, data: { detail: { code: "invalid_provider_response", message: "El proveedor devolvió un resumen no válido." } } } })
+  mocks.api.generate.mockRejectedValueOnce({ response: { status: 502, data: { detail: { code: "invalid_provider_response", message: "El proveedor devolvió un reporte no válido." } } } })
   setup()
   expect(await screen.findByText(/Todavía no hay una versión confirmada/)).toBeInTheDocument()
   fireEvent.click(screen.getByRole("button", { name: "Reintentar la misma solicitud" }))
@@ -276,7 +281,7 @@ it("marca como entregado desde la lista, con confirmación (antes sólo se veía
   setup()
   const delivered = (await screen.findByRole("link", {name: "Acme"})).closest("tr") as HTMLElement
   expect(within(delivered).queryByRole("button", {name: /Marcar como entregado/})).not.toBeInTheDocument()
-  fireEvent.click(screen.getByRole("button", {name: "Marcar como entregado el resumen de Other (versión #20)"}))
+  fireEvent.click(screen.getByRole("button", {name: "Marcar como entregado el reporte de Other (versión #20)"}))
   expect(mocks.deliver).not.toHaveBeenCalled()
   const confirm = within(screen.getByRole("dialog")).getByRole("button", {name: "Confirmar entrega"})
   // Es una acción positiva: el botón no va en rojo de borrar.

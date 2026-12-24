@@ -336,7 +336,7 @@ def build_server(client: AgencyClient, *, timezone: str = "Europe/Madrid") -> MC
                     fmt.task_list(waiting_page["items"], total=waiting_page["total"], empty="(nada)")]
         if digests:
             d = digests[0]
-            line = (f"Último resumen: #{d['id']} {d['period_start']} → {d['period_end']} · "
+            line = (f"Último reporte: #{d['id']} {d['period_start']} → {d['period_end']} · "
                     f"{fmt.DIGEST_STATUS.get(d.get('status'), d.get('status'))}")
             events = await _optional(client.get(f"/api/digests/{d['id']}/external-delivery-events"))
             delivery = (events or {}).get("external_delivery") or {}
@@ -350,7 +350,7 @@ def build_server(client: AgencyClient, *, timezone: str = "Europe/Madrid") -> MC
                 line += " (hay una versión más nueva del mismo periodo)"
             out += ["", line]
         elif digests is not None:
-            out += ["", "Último resumen: ninguno."]
+            out += ["", "Último reporte: ninguno."]
         return "\n".join(out)
 
     async def _web(coro) -> Any:

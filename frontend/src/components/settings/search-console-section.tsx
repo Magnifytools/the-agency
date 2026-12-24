@@ -66,7 +66,7 @@ export function SearchConsoleSection() {
       </div>
       <p className="text-sm text-muted-foreground mb-4">
         Conecta las cuentas de Google con acceso a las propiedades de los clientes. Cada propiedad se importa con la
-        cuenta que la ve; cada día se guardan sus datos (más allá de los 16 meses de Google) y los resúmenes mensuales
+        cuenta que la ve; cada día se guardan sus datos (más allá de los 16 meses de Google) y los reportes mensuales
         incluyen su evolución.
       </p>
 

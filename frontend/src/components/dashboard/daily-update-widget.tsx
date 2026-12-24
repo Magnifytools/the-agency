@@ -26,10 +26,10 @@ export function DailyUpdateWidget({ userId, readOnly = false }: DailyUpdateWidge
     <Card>
       <CardContent className="space-y-3 pt-4 pb-4">
         {dailyQuery.isPending ? (
-          <p role="status" className="text-sm text-muted-foreground">Consultando el resumen de hoy…</p>
+          <p role="status" className="text-sm text-muted-foreground">Consultando el cierre de hoy…</p>
         ) : dailyQuery.isError ? (
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p role="alert" className="text-sm">No se pudo consultar el resumen de hoy.</p>
+            <p role="alert" className="text-sm">No se pudo consultar el cierre de hoy.</p>
             <Button size="sm" variant="outline" onClick={() => void dailyQuery.refetch()}>Reintentar</Button>
           </div>
         ) : daily ? (
@@ -37,7 +37,7 @@ export function DailyUpdateWidget({ userId, readOnly = false }: DailyUpdateWidge
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="flex items-center gap-2 text-sm font-medium">
                 <CheckCircle2 aria-hidden className="size-4" />
-                {daily.status === "sent" ? "Resumen de hoy enviado" : "Resumen de hoy guardado como borrador"}
+                {daily.status === "sent" ? "Cierre de hoy enviado" : "Cierre de hoy guardado como borrador"}
               </p>
               <Button size="sm" variant="ghost" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
                 {expanded ? <ChevronUp aria-hidden className="mr-1 size-3" /> : <ChevronDown aria-hidden className="mr-1 size-3" />}
@@ -48,7 +48,7 @@ export function DailyUpdateWidget({ userId, readOnly = false }: DailyUpdateWidge
             {!readOnly && <DeliveryReceipts sourceKind="daily" sourceId={daily.id} />}
           </>
         ) : (
-          <p className="text-sm text-muted-foreground">{readOnly ? "Sin resumen guardado hoy." : "Revisa los hechos del día y añade tus notas al cierre."}</p>
+          <p className="text-sm text-muted-foreground">{readOnly ? "Sin cierre guardado hoy." : "Revisa los hechos del día y añade tus notas al cierre."}</p>
         )}
         {!readOnly && (
           <Link to="/dailys" className="inline-flex rounded-lg border border-border px-3 py-2 text-sm font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand">

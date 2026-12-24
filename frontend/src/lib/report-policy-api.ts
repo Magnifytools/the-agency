@@ -1,7 +1,7 @@
 import { api } from "@/lib/api"
+import type { ReportCadence } from "@/lib/report-cadence"
 import type { DigestStatus, DigestTone } from "@/lib/types"
 
-export type ReportCadence = "weekly" | "monthly"
 export type ReportScope = "mine" | "team"
 export interface ReportPolicy {
   client_id: number
@@ -100,10 +100,6 @@ export interface CohortGenerateResult {
   reason?: GenerationReason | "policy_changed" | "permission_changed" | "period_changed" | "concurrent_generation" | "generation_failed" | null
 }
 
-export const CADENCE_LABEL: Record<ReportCadence, string> = {
-  monthly: "Informe mensual",
-  weekly: "Seguimiento semanal",
-}
 /** Una fila de la cohorte es un cliente y un periodo (puede tener las dos cadencias). */
 export const previewItemKey = (item: { client_id: number; period_start?: string | null; period_end?: string | null }) =>
   `${item.client_id}:${item.period_start ?? ""}:${item.period_end ?? ""}`

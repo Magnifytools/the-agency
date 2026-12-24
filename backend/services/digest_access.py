@@ -35,7 +35,7 @@ async def validate_responsible(db, user_id: int | None) -> User | None:
         select(User.id, User.is_active).where(User.id == user_id)
     )).one_or_none()
     if not user or not user.is_active or not await user_has_digest_permission(db, user_id, write=True):
-        raise HTTPException(422, detail={"code": "invalid_responsible", "message": "El responsable debe estar activo y poder preparar resúmenes"})
+        raise HTTPException(422, detail={"code": "invalid_responsible", "message": "El responsable debe estar activo y poder preparar reportes"})
     return None
 
 
@@ -51,7 +51,7 @@ async def authorize_digest(db, digest_id: int, actor: User, *, write: bool, lock
         raise HTTPException(403, "Usuario desactivado o no disponible")
     fresh_actor = (await db.execute(select(User.role, User.is_active).where(User.id == actor.id))).one_or_none()
     if not fresh_actor or not fresh_actor.is_active or not await user_has_digest_permission(db, actor.id, write=write):
-        raise HTTPException(403, "Sin permiso para este resumen")
+        raise HTTPException(403, "Sin permiso para este reporte")
     stmt = select(WeeklyDigest).where(WeeklyDigest.id == digest_id)
     if lock:
         stmt = stmt.with_for_update().execution_options(populate_existing=True)
@@ -60,7 +60,7 @@ async def authorize_digest(db, digest_id: int, actor: User, *, write: bool, lock
         raise HTTPException(404, "Digest not found")
     if fresh_actor.role != UserRole.admin and digest.created_by != actor.id:
         if not await is_current_responsible(db, client_id=digest.client_id, actor_id=actor.id):
-            raise HTTPException(403, "No tienes acceso a este resumen")
+            raise HTTPException(403, "No tienes acceso a este reporte")
     return digest
 
 

@@ -136,7 +136,7 @@ function V2Facts({ context, canReadTasks, canReadProjects }: { context: UnknownR
   ]
   return (
     <div className="mt-4 space-y-5">
-      <p className="text-sm text-muted-foreground">Hechos guardados al generar el resumen para apoyar la revisión. Los estados actuales son una instantánea de ese momento y el tiempo de cada tarea es acumulado. El texto generado puede necesitar ajustes.</p>
+      <p className="text-sm text-muted-foreground">Hechos guardados al generar el reporte para apoyar la revisión. Los estados actuales son una instantánea de ese momento y el tiempo de cada tarea es acumulado. El texto generado puede necesitar ajustes.</p>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="rounded-lg bg-muted p-3"><FolderKanban className="mb-2 h-4 w-4" /><strong className="block text-lg">{number(totals.project_count)}</strong><span className="text-xs text-muted-foreground">proyectos incluidos</span></div>
         <div className="rounded-lg bg-muted p-3"><ListChecks className="mb-2 h-4 w-4" /><strong className="block text-lg">{number(totals.completed_total)}</strong><span className="text-xs text-muted-foreground">completadas en período</span></div>
@@ -188,7 +188,7 @@ export function DigestFacts({ context }: DigestFactsProps) {
   const isLegacy = !context.context_version && ["completed_tasks", "in_progress_tasks", "pending_tasks", "project_name"].some(key => key in context)
   return (
     <details className="rounded-xl border p-4">
-      <summary className="cursor-pointer font-medium">Hechos fuente del resumen</summary>
+      <summary className="cursor-pointer font-medium">Hechos fuente del reporte</summary>
       {isV2 ? <V2Facts context={context} canReadTasks={canReadTasks} canReadProjects={canReadProjects} /> : isLegacy ? <LegacyFacts context={context} canReadTasks={canReadTasks} /> : (
         <details className="mt-4 rounded-lg bg-muted p-3"><summary className="cursor-pointer text-sm font-medium">Ver datos técnicos no reconocidos</summary><pre className="mt-3 max-h-96 overflow-auto whitespace-pre-wrap break-words text-xs">{JSON.stringify(context, null, 2)}</pre></details>
       )}

@@ -26,6 +26,6 @@ it("enseña los indicadores del tipo, avisa si son provisionales y deja quitarlo
   expect(table).toHaveTextContent("+20,0%")
   // Posición: baja = mejora, en verde.
   expect(screen.getByText("-1,2")).toHaveClass("text-green-600")
-  fireEvent.click(screen.getByRole("checkbox", { name: "Incluir en el resumen" }))
+  fireEvent.click(screen.getByRole("checkbox", { name: "Incluir en el reporte" }))
   expect(onChange).toHaveBeenCalledWith(false)
 })

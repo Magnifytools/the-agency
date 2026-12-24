@@ -1,9 +1,11 @@
-import { CalendarDays, CheckSquare, Users, ClipboardList, Settings, type LucideIcon } from "lucide-react"
+import { CalendarDays, CheckSquare, Users, ClipboardList, FileText, Settings, type LucideIcon } from "lucide-react"
 import { isHidden } from "@/lib/hidden-modules"
 
-export type AreaId = "today" | "work" | "clients" | "summaries" | "settings"
-export interface AreaLink { to: string; label: string; mobileLabel?: string; module?: string; hidden?: string; admin?: boolean }
-export interface NavigationArea { id: AreaId; label: string; icon: LucideIcon; links: AreaLink[] }
+export type AreaId = "today" | "work" | "clients" | "reports" | "update" | "settings"
+export interface AreaLink { to: string; label: string; mobileLabel?: string; module?: string; hidden?: string; admin?: boolean
+  /** Cómo se llamaba antes: ⌘K lo sigue encontrando. */
+  aliases?: string }
+export interface NavigationArea { id: AreaId; label: string; mobileLabel?: string; icon: LucideIcon; links: AreaLink[] }
 
 const areas: NavigationArea[] = [
   { id: "today", label: "Hoy", icon: CalendarDays, links: [
@@ -25,9 +27,13 @@ const areas: NavigationArea[] = [
     { to: "/web", label: "Disponibilidad web", mobileLabel: "Webs", module: "web" },
     { to: "/web/cambios", label: "Cambios web", mobileLabel: "Cambios", module: "web" },
   ] },
-  { id: "summaries", label: "Resúmenes", icon: ClipboardList, links: [
-    { to: "/dailys", label: "Cierre del día", mobileLabel: "Cierre" },
-    { to: "/digests", label: "Resúmenes de clientes", mobileLabel: "Clientes", module: "digests" },
+  // Lo que recibe el cliente (semanal y mensual) y lo que el equipo se cuenta cada
+  // noche son cosas distintas: cada una tiene su apartado.
+  { id: "reports", label: "Reportes", icon: FileText, links: [
+    { to: "/digests", label: "Reportes", module: "digests", aliases: "Resúmenes de clientes, informes" },
+  ] },
+  { id: "update", label: "Update interno", mobileLabel: "Update", icon: ClipboardList, links: [
+    { to: "/dailys", label: "Update interno", aliases: "Cierre del día, resúmenes" },
   ] },
   { id: "settings", label: "Ajustes", icon: Settings, links: [
     { to: "/settings", label: "Preferencias" },
@@ -53,7 +59,8 @@ export function activeArea(pathname: string, search: string): AreaId {
   }
   if (pathname === "/dashboard" || pathname === "/incidents" || pathname.startsWith("/deliveries/")) return "today"
   if (pathname.startsWith("/clients") || pathname === "/web" || pathname.startsWith("/web/")) return "clients"
-  if (["/dailys", "/digests"].some((path) => pathname === path || pathname.startsWith(path + "/"))) return "summaries"
+  if (pathname === "/digests" || pathname.startsWith("/digests/")) return "reports"
+  if (pathname === "/dailys" || pathname.startsWith("/dailys/")) return "update"
   if (["/projects", "/timesheet", "/inbox", "/leads", "/growth", "/proposals"].some((path) => pathname === path || pathname.startsWith(path + "/"))) return "work"
   return "settings"
 }

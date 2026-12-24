@@ -223,7 +223,7 @@ function PanelTable({ rows }: { rows: PanelRow[] }) {
             <TableHead>Impresiones</TableHead>
             <TableHead>CTR</TableHead>
             <TableHead>Posición</TableHead>
-            <TableHead>Resumen</TableHead>
+            <TableHead>Reporte</TableHead>
             <TableHead>Trabajo</TableHead>
           </TableRow>
         </TableHeader>

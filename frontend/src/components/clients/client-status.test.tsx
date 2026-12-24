@@ -3,13 +3,13 @@ import { expect, it } from "vitest"
 
 import { DigestCell } from "./client-status"
 
-it("pinta una línea por cadencia, el informe mensual primero", () => {
+it("pinta una línea por cadencia, el reporte mensual primero", () => {
   render(<DigestCell digests={[
     { cadence: "monthly", last_sent_period_end: "2026-09-30", expected_period_end: "2026-09-30", state: "ok" },
     { cadence: "weekly", last_sent_period_end: null, expected_period_end: "2026-10-18", state: "late" },
   ]} />)
-  const lines = screen.getAllByText(/Informe mensual|Seguimiento semanal/).map(node => node.textContent)
-  expect(lines).toEqual(["Informe mensual · Al día", "Seguimiento semanal · Atrasado"])
+  const lines = screen.getAllByText(/Reporte mensual|Reporte semanal/).map(node => node.textContent)
+  expect(lines).toEqual(["Reporte mensual · Al día", "Reporte semanal · Atrasado"])
   expect(screen.getByText(/Último entregado hasta 30 sept/)).toBeInTheDocument()
   expect(screen.getByText("Nunca entregado")).toBeInTheDocument()
 })

@@ -107,7 +107,7 @@ export function ClientOverview({ client, status, statusFailed, onRetryStatus, ta
               {status?.ready && (
                 <div>
                   <p className="text-xs font-medium">Listo para entregar ({status.ready.count})</p>
-                  <p className="text-xs text-muted-foreground">Terminado desde el {day(status.ready.since)} y sin resumen entregado</p>
+                  <p className="text-xs text-muted-foreground">Terminado desde el {day(status.ready.since)} y sin reporte entregado</p>
                   {status.ready.count === 0 ? <p className="text-sm text-muted-foreground">Nada pendiente de contar.</p> : (
                     <ul className="space-y-0.5 text-sm">
                       {status.ready.items.map((t) => (
@@ -135,9 +135,9 @@ export function ClientOverview({ client, status, statusFailed, onRetryStatus, ta
           </div>
           {canReadDigests && (
             <div>
-              <p className="mb-0.5 text-xs font-medium">Resumen al cliente</p>
+              <p className="mb-0.5 text-xs font-medium">Reporte al cliente</p>
               <DigestCell digests={status?.digests} />
-              <GoTo onClick={() => onNavigate("resumenes")}>Abrir resúmenes</GoTo>
+              <GoTo onClick={() => onNavigate("resumenes")}>Abrir reportes</GoTo>
             </div>
           )}
           {status?.ga4 && (

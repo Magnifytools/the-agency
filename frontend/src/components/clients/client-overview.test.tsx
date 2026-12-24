@@ -93,7 +93,7 @@ describe("ClientOverview", () => {
   it("links each block to its tab", () => {
     const { onNavigate } = show()
     fireEvent.click(screen.getByText("Ver tareas"))
-    fireEvent.click(screen.getByText("Abrir resúmenes"))
+    fireEvent.click(screen.getByText("Abrir reportes"))
     fireEvent.click(screen.getByText("Ver contexto"))
     expect(onNavigate.mock.calls.map(([section]) => section)).toEqual(["tareas", "resumenes", "contexto"])
   })
@@ -108,7 +108,7 @@ describe("ClientOverview", () => {
     show({ tasks: null, canReadDigests: false, canReadContacts: false })
     expect(screen.getByText("Sin acceso a las tareas.")).toBeInTheDocument()
     expect(screen.queryByText("Esperando al cliente (0)")).not.toBeInTheDocument()
-    expect(screen.queryByText("Abrir resúmenes")).not.toBeInTheDocument()
+    expect(screen.queryByText("Abrir reportes")).not.toBeInTheDocument()
     expect(screen.queryByText("Interlocutor")).not.toBeInTheDocument()
     expect(mocks.contacts).not.toHaveBeenCalled()
   })

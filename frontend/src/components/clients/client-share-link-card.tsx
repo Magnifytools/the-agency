@@ -23,13 +23,13 @@ function formatInstant(value: string) {
 }
 
 /**
- * Enlace de sólo lectura para el cliente: sus resúmenes entregados y su tráfico
+ * Enlace de sólo lectura para el cliente: sus reportes entregados y su tráfico
  * de Google. El enlace completo sólo se conoce al crearlo (el servidor guarda
  * su hash), así que se enseña una vez y luego sólo "activo desde…".
  */
 export function ClientShareLinkCard({ clientId }: Props) {
   const { hasPermission } = useAuth()
-  // El enlace enseña resúmenes: para publicarlo hace falta poder leerlos.
+  // El enlace enseña reportes: para publicarlo hace falta poder leerlos.
   const canManage = hasPermission("clients", true) && hasPermission("digests")
   const qc = useQueryClient()
   const queryKey = ["client-share-link", clientId]
@@ -78,7 +78,7 @@ export function ClientShareLinkCard({ clientId }: Props) {
       </CardHeader>
       <CardContent className="space-y-3">
         <p className="text-sm text-muted-foreground">
-          Una página sin login con los resúmenes ya entregados y la evolución de su tráfico en Google.
+          Una página sin login con los reportes ya entregados y la evolución de su tráfico en Google.
           Nada de tareas ni notas internas.
         </p>
 
@@ -123,7 +123,7 @@ export function ClientShareLinkCard({ clientId }: Props) {
           </div>
         )}
         {!canManage && (
-          <p className="text-[11px] text-muted-foreground">Para crearlo o revocarlo hace falta poder editar clientes y leer resúmenes.</p>
+          <p className="text-[11px] text-muted-foreground">Para crearlo o revocarlo hace falta poder editar clientes y leer reportes.</p>
         )}
 
         <ConfirmDialog

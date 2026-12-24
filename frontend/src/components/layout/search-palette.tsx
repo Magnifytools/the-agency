@@ -36,7 +36,7 @@ function SearchPaletteDialog({ onOpenChange }: Omit<Props, "open">) {
     projects: "proyectos",
     tasks: "tareas",
     leads: "leads",
-    digests: "resúmenes",
+    digests: "reportes",
   }
   const searchPlaceholder = searchableTypes.length > 0
     ? `Buscar ${searchableTypes.map((module) => searchTargetLabels[module]).join(", ")}...`
@@ -69,7 +69,7 @@ function SearchPaletteDialog({ onOpenChange }: Omit<Props, "open">) {
     if (searchableTypes.includes("leads")) {
       for (const l of results.leads) allItems.push({ type: "lead", id: l.id, label: l.company_name, sub: l.contact_name, href: `/leads/${l.id}` })
     }
-    for (const d of results.digests ?? []) allItems.push({ type: "digest", id: d.id, label: `Resumen de ${d.client_name}`, sub: `${formatCivilDate(d.period_start, { day: "numeric", month: "short" })} – ${formatCivilDate(d.period_end, { day: "numeric", month: "short", year: "numeric" })}`, href: `/digests/${d.id}/edit` })
+    for (const d of results.digests ?? []) allItems.push({ type: "digest", id: d.id, label: `Reporte de ${d.client_name}`, sub: `${formatCivilDate(d.period_start, { day: "numeric", month: "short" })} – ${formatCivilDate(d.period_end, { day: "numeric", month: "short", year: "numeric" })}`, href: `/digests/${d.id}/edit` })
     for (const n of results.notes ?? []) allItems.push({ type: "note", id: n.id, label: n.text, sub: null, href: "/inbox" })
   }
   // "Ir a…" después de los resultados: las pantallas del menú cuyo nombre casa
@@ -78,7 +78,7 @@ function SearchPaletteDialog({ onOpenChange }: Omit<Props, "open">) {
   for (const area of navigationFor(hasPermission, isAdmin)) {
     for (const link of area.links) {
       const label = link.label === area.label ? link.label : `${area.label} · ${link.label}`
-      if (!normalizedQuery || folded(label).includes(folded(normalizedQuery))) {
+      if (!normalizedQuery || folded(`${label} ${link.aliases ?? ""}`).includes(folded(normalizedQuery))) {
         allItems.push({ type: "goto", id: link.to, label: link.label, sub: area.label === link.label ? null : area.label, href: link.to })
       }
     }
@@ -122,7 +122,7 @@ function SearchPaletteDialog({ onOpenChange }: Omit<Props, "open">) {
       case "project": return "Proyectos"
       case "task": return "Tareas"
       case "lead": return "Pipeline"
-      case "digest": return "Resúmenes"
+      case "digest": return "Reportes"
       case "note": return "Por aclarar"
       case "goto": return "Ir a"
       default: return type
@@ -199,7 +199,7 @@ function SearchPaletteDialog({ onOpenChange }: Omit<Props, "open">) {
         )}
 
         {normalizedQuery.length < 2 && (
-          <p className="px-4 pb-3 text-xs text-muted-foreground">Escribe al menos 2 caracteres para buscar clientes, tareas, resúmenes o notas.</p>
+          <p className="px-4 pb-3 text-xs text-muted-foreground">Escribe al menos 2 caracteres para buscar clientes, tareas, reportes o notas.</p>
         )}
       </div>
     </Dialog>

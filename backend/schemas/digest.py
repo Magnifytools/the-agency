@@ -86,6 +86,8 @@ class DigestResponse(BaseModel):
     client_name: Optional[str] = None
     period_start: date
     period_end: date
+    # Sale del periodo (`period_cadence`); null si es un periodo a medida.
+    cadence: Optional[Literal["weekly", "monthly"]] = None
     status: DigestStatus
     can_delete: Optional[bool] = None
     tone: DigestTone

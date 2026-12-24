@@ -3,7 +3,8 @@ import { Link } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Loader2, RefreshCw, Sparkles } from "lucide-react"
 import { useAuth } from "@/context/auth-context"
-import { CADENCE_LABEL, previewItemKey, reportPolicyApi, reportPolicyKeys, type CohortGenerateResult, type GenerationPreviewItem, type ReportScope } from "@/lib/report-policy-api"
+import { CADENCE_LABEL } from "@/lib/report-cadence"
+import { previewItemKey, reportPolicyApi, reportPolicyKeys, type CohortGenerateResult, type GenerationPreviewItem, type ReportScope } from "@/lib/report-policy-api"
 import { digestsApi } from "@/lib/api"
 import type { DigestTone } from "@/lib/types"
 import { getErrorMessage } from "@/lib/utils"
@@ -15,9 +16,9 @@ import { Label } from "@/components/ui/label"
 import { Select } from "@/components/ui/select"
 
 const reasons: Record<string, string> = {
-  eligible: "Pendiente de preparar", client_inactive: "Cliente inactivo", internal_client: "Cliente interno: fuera de los resúmenes para clientes",
-  policy_missing: "Falta configurar los resúmenes y el responsable", policy_disabled: "Ni informe mensual ni seguimiento semanal activados",
-  responsible_unavailable: "El responsable no está disponible o no puede preparar resúmenes", local_report: "El informe mensual es el informe SEO local (pestaña del cliente)", already_exists: "Este período ya tiene un resumen", skipped: "Período saltado: no se entrega",
+  eligible: "Pendiente de preparar", client_inactive: "Cliente inactivo", internal_client: "Cliente interno: fuera de los reportes",
+  policy_missing: "Falta configurar los reportes y el responsable", policy_disabled: "Ni reporte semanal ni mensual activados",
+  responsible_unavailable: "El responsable no está disponible o no puede preparar reportes", local_report: "El reporte mensual es el informe SEO local (pestaña del cliente)", already_exists: "Este período ya tiene un reporte", skipped: "Período saltado: no se entrega",
   policy_changed: "La configuración cambió. Actualiza la selección", permission_changed: "Los permisos cambiaron",
   period_changed: "El período cambió. Actualiza la selección", concurrent_generation: "Otra generación está en curso", generation_failed: "No se pudo generar. Puedes volver a intentarlo tras actualizar",
 }
@@ -39,7 +40,8 @@ export function DigestCohort({ clientId, expectedPeriod }: { clientId?: number; 
 
 function Cohort({ userId, isAdmin, canWrite, canViewClients, clientId, expectedPeriod }: { userId: number; isAdmin: boolean; canWrite: boolean; canViewClients: boolean; clientId?: number; expectedPeriod?: DigestExpectedPeriod }) {
   const queryClient = useQueryClient()
-  const [scope, setScope] = useState<ReportScope>("mine")
+  // Un aviso puede ser de un cliente que lleva otra persona.
+  const [scope, setScope] = useState<ReportScope>(isAdmin && expectedPeriod ? "team" : "mine")
   const [tone, setTone] = useState<DigestTone>("cercano")
   const [selected, setSelected] = useState<string[]>([])
   const [results, setResults] = useState<(CohortGenerateResult & { name: string })[]>([])
@@ -144,24 +146,24 @@ function Cohort({ userId, isAdmin, canWrite, canViewClients, clientId, expectedP
   return <Card>
     <CardContent className="p-4 sm:p-6 space-y-4">
       <div className="flex flex-wrap justify-between gap-3">
-        <div><h2 className="font-semibold text-lg">{canWrite ? "Preparar resúmenes pendientes" : "Resúmenes pendientes"}</h2><p className="text-sm text-muted-foreground">{canWrite ? "Selecciona los resúmenes que quieres preparar: informe mensual (mes anterior) o seguimiento semanal (última semana cerrada)." : "Consulta el período y el motivo de cada cliente."}</p>{expectedPeriod && <p className="mt-1 text-sm font-medium">Período del aviso: {civilDate(expectedPeriod.start)} — {civilDate(expectedPeriod.end)}</p>}</div>
+        <div><h2 className="font-semibold text-lg">{canWrite ? "Preparar reportes pendientes" : "Reportes pendientes"}</h2><p className="text-sm text-muted-foreground">{canWrite ? "Selecciona los reportes que quieres preparar: reporte mensual (mes anterior) o reporte semanal (última semana cerrada)." : "Consulta el período y el motivo de cada cliente."}</p>{expectedPeriod && <p className="mt-1 text-sm font-medium">Período del aviso: {civilDate(expectedPeriod.start)} — {civilDate(expectedPeriod.end)}</p>}</div>
         <Button variant="outline" size="sm" disabled={busy} onClick={() => void refresh()}><RefreshCw className="size-4 mr-2" />{canWrite ? "Actualizar selección" : "Actualizar datos"}</Button>
       </div>
       <div className="flex flex-wrap items-end gap-3">
         {isAdmin ? <div className="space-y-1"><Label htmlFor="cohort-scope">Responsabilidad</Label><Select id="cohort-scope" value={scope} disabled={mutation.isPending} onChange={event => { setScope(event.target.value as ReportScope); setSelected([]); setResults([]); setNeedsRefresh(false); setSubmitError("") }}><option value="mine">A mi cargo</option><option value="team">Todo el equipo</option></Select></div> : <p className="text-sm">Clientes a mi cargo</p>}
-        {canWrite && <div className="space-y-1"><Label htmlFor="cohort-tone">Tono de los nuevos resúmenes</Label><Select id="cohort-tone" value={tone} disabled={mutation.isPending} onChange={event => setTone(event.target.value as DigestTone)}><option value="cercano">Cercano</option><option value="formal">Formal</option><option value="equipo">Equipo</option></Select></div>}
+        {canWrite && <div className="space-y-1"><Label htmlFor="cohort-tone">Tono de los nuevos reportes</Label><Select id="cohort-tone" value={tone} disabled={mutation.isPending} onChange={event => setTone(event.target.value as DigestTone)}><option value="cercano">Cercano</option><option value="formal">Formal</option><option value="equipo">Equipo</option></Select></div>}
       </div>
-      {!canWrite && <p className="text-sm text-muted-foreground">Tienes acceso de lectura. Necesitas permiso para preparar resúmenes.</p>}
-      {query.isPending ? <p role="status" className="text-sm flex items-center gap-2"><Loader2 className="size-4 animate-spin" />Consultando los períodos pendientes…</p> : query.isError ? <div role="alert" className="text-sm">No se pudo consultar qué clientes necesitan un resumen. <Button size="sm" variant="outline" disabled={query.isFetching} onClick={() => void refresh()}>Reintentar consulta</Button></div> : <>
+      {!canWrite && <p className="text-sm text-muted-foreground">Tienes acceso de lectura. Necesitas permiso para preparar reportes.</p>}
+      {query.isPending ? <p role="status" className="text-sm flex items-center gap-2"><Loader2 className="size-4 animate-spin" />Consultando los períodos pendientes…</p> : query.isError ? <div role="alert" className="text-sm">No se pudo consultar qué clientes necesitan un reporte. <Button size="sm" variant="outline" disabled={query.isFetching} onClick={() => void refresh()}>Reintentar consulta</Button></div> : <>
         {expectedPeriodChanged && <div role="alert" className="text-sm rounded-lg border border-amber-500/40 p-3">La política actual usa otro período; no se preparará uno distinto desde este aviso. <Link className="underline" to={`/digests?client_id=${clientId}`}>Ver períodos actuales</Link></div>}
         {expectedPeriodUnavailable && <div role="alert" className="text-sm rounded-lg border border-amber-500/40 p-3">El cliente o su política ya no está disponible para este período. <Link className="underline" to={`/digests?client_id=${clientId}`}>Ver períodos actuales</Link></div>}
-        <p className="text-sm text-muted-foreground">A {civilDate(query.data.as_of)}: {rows.filter(item => item.eligible).length} pendientes · {rows.filter(item => !item.eligible).length} fuera de esta selección.{clientId ? " Solo el cliente del filtro del historial." : ""}</p>
-        {rows.length === 0 && <p className="text-sm">{scope === "mine" ? "No hay clientes a tu cargo en esta selección. Los resúmenes y el responsable se configuran en la ficha del cliente." : "No hay clientes en esta consulta."}</p>}
+        <p className="text-sm text-muted-foreground">A {civilDate(query.data.as_of)}: {rows.filter(item => item.eligible).length} pendientes · {rows.filter(item => !item.eligible).length} fuera de esta selección.{clientId ? " Solo el cliente elegido." : ""}</p>
+        {rows.length === 0 && <p className="text-sm">{scope === "mine" ? "No hay clientes a tu cargo en esta selección. Los reportes y el responsable se configuran en la ficha del cliente." : "No hay clientes en esta consulta."}</p>}
         <ul className="divide-y rounded-lg border">
           {rows.map(item => <li key={itemKey(item)} className="p-3 sm:p-4 flex items-start gap-3">
             {canWrite && <input className="mt-1 shrink-0 size-4" type="checkbox" aria-label={`Preparar ${rowName(item)}`} checked={chosen.some(row => itemKey(row) === itemKey(item))} disabled={busy || !!pendingCohort || needsRefresh || !selectable(item) || (chosen.length >= 50 && !selected.includes(itemKey(item)))} onChange={event => setSelected(previous => event.target.checked ? [...previous, itemKey(item)] : previous.filter(key => key !== itemKey(item)))} />}
             <div className="min-w-0 flex-1 space-y-1">
-              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1"><h3 className="font-medium break-words">{item.client_name}</h3><span className="text-xs text-muted-foreground">{item.cadence ? CADENCE_LABEL[item.cadence] : "Sin resúmenes activos"} · {item.responsible_name || "Sin responsable"}</span></div>
+              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1"><h3 className="font-medium break-words">{item.client_name}</h3><span className="text-xs text-muted-foreground">{item.cadence ? CADENCE_LABEL[item.cadence] : "Sin reportes activos"} · {item.responsible_name || "Sin responsable"}</span></div>
               <p className="text-sm">{item.period_start && item.period_end ? `${civilDate(item.period_start)} — ${civilDate(item.period_end)}` : "Sin período configurado"}</p>
               <p className="text-sm text-muted-foreground">{reasons[item.reason] ?? "No disponible. Actualiza la selección."}</p>
               {item.digest.latest_digest_id && <p className="text-sm"><Link className="text-primary underline underline-offset-2" to={`/digests/${item.digest.latest_digest_id}/edit`}>Ver versión #{item.digest.latest_digest_id}</Link> · {item.digest.version_count} {item.digest.version_count === 1 ? "versión" : "versiones"}{item.digest.latest_status ? ` · ${statuses[item.digest.latest_status]}` : ""}</p>}

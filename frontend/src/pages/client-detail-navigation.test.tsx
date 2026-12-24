@@ -212,22 +212,22 @@ describe("client detail areas", () => {
 
   it("hides cached status after an error until a fresh response succeeds", async () => {
     const status = {
-      client_id: 5, client_name: "Acme", status: "watch", reasons: ["Toca enviar el informe mensual"],
+      client_id: 5, client_name: "Acme", status: "watch", reasons: ["Toca enviar el reporte mensual"],
       seo: null, digests: [{ cadence: "monthly", last_sent_period_end: null, expected_period_end: "2026-09-30", state: "due" }], digest: { cadence: "monthly", last_sent_period_end: null, expected_period_end: "2026-09-30", state: "due" },
       tasks: null, month: null,
     }
     mocks.health.mockResolvedValueOnce(status)
     const { client } = show("ficha")
-    expect(await screen.findByText("Toca enviar el informe mensual")).toBeInTheDocument()
+    expect(await screen.findByText("Toca enviar el reporte mensual")).toBeInTheDocument()
 
     mocks.health.mockRejectedValueOnce({ response: { status: 403 } })
     await act(async () => { await client.invalidateQueries({ queryKey: ["client-status", 5] }) })
     expect(await screen.findByText("No se pudo calcular el estado del cliente.")).toBeInTheDocument()
-    expect(screen.queryByText("Toca enviar el informe mensual")).not.toBeInTheDocument()
+    expect(screen.queryByText("Toca enviar el reporte mensual")).not.toBeInTheDocument()
 
     mocks.health.mockResolvedValueOnce(status)
     await userEvent.click(screen.getAllByRole("button", { name: "Reintentar" }).at(-1)!)
-    expect(await screen.findByText("Toca enviar el informe mensual")).toBeInTheDocument()
+    expect(await screen.findByText("Toca enviar el reporte mensual")).toBeInTheDocument()
   })
 
   it("does not request or render health without current client permission", async () => {
@@ -273,7 +273,7 @@ describe("client detail areas", () => {
     mocks.enabled = new Set(["digests"])
     show("resumenes")
 
-    const link = await screen.findByRole("link", { name: "Abrir resúmenes de Acme" })
+    const link = await screen.findByRole("link", { name: "Abrir reportes de Acme" })
     expect(link).toHaveAttribute("href", "/digests?client_id=5")
     expect(screen.getByLabelText("Área del cliente")).toHaveValue("outputs")
   })
@@ -283,8 +283,8 @@ describe("client detail areas", () => {
     show("resumenes")
 
     expect(await screen.findByText("VistaGeneral")).toBeInTheDocument()
-    expect(screen.queryByRole("link", { name: /Abrir resúmenes/ })).not.toBeInTheDocument()
-    expect(screen.queryByRole("option", { name: "Resúmenes" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("link", { name: /Abrir reportes/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole("option", { name: "Reportes" })).not.toBeInTheDocument()
     expect(screen.getByLabelText("Área del cliente")).toHaveValue("resumen")
   })
   it("shows task rows without depending on inactive project or time queries", async () => {
