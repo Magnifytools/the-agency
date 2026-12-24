@@ -44,6 +44,8 @@ export interface Client {
   // Engine v1: cliente de Engine enlazado (Ajustes) y su enlace «Abrir en Engine»
   engine_client_id?: string | null
   engine_url?: string | null
+  // Carpeta del cliente en Google Drive
+  drive_url?: string | null
   created_at: string
   updated_at: string
 }
@@ -53,6 +55,8 @@ export interface ClientDocument {
   client_id: number
   name: string
   description?: string | null
+  /** Tema de la Documentación; null = General. */
+  topic?: string | null
   mime_type: string
   size_bytes: number
   created_at: string
@@ -83,6 +87,7 @@ export interface ClientCreate {
   intermediary_name?: string | null
   is_intermediary_deal?: boolean
   context?: string | null
+  drive_url?: string | null
 }
 
 export interface ClientExtractProject {

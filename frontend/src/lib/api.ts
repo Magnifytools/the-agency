@@ -370,12 +370,15 @@ export const clientsApi = {
   documents: {
     list: (clientId: number) =>
       api.get<ClientDocument[]>(`/clients/${clientId}/documents`).then((r) => r.data),
-    upload: (clientId: number, file: File, description?: string, onUploadProgress?: UploadProgressHandler) => {
+    upload: (clientId: number, file: File, description?: string, onUploadProgress?: UploadProgressHandler, topic?: string) => {
       const form = new FormData()
       form.append("file", file)
       if (description) form.append("description", description)
+      if (topic) form.append("topic", topic)
       return api.post<ClientDocument>(`/clients/${clientId}/documents`, form, { onUploadProgress, timeout: UPLOAD_TIMEOUT_MS }).then((r) => r.data)
     },
+    update: (clientId: number, docId: number, data: { topic?: string; description?: string | null }) =>
+      api.patch<ClientDocument>(`/clients/${clientId}/documents/${docId}`, data).then((r) => r.data),
     downloadUrl: (clientId: number, docId: number) =>
       `/api/clients/${clientId}/documents/${docId}/download`,
     delete: (clientId: number, docId: number) =>

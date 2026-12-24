@@ -383,6 +383,10 @@ class Client(UTCTimestampMixin, Base):
             "report_profile IS NULL OR report_profile IN ('local','leads','ecommerce','content')",
             name="ck_clients_report_profile",
         ),
+        CheckConstraint(
+            "drive_url IS NULL OR drive_url LIKE 'https://drive.google.com/%'",
+            name="ck_clients_drive_url",
+        ),
     )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
@@ -439,6 +443,8 @@ class Client(UTCTimestampMixin, Base):
     # ecommerce | content. Decide las métricas clave de la pestaña Métricas
     # (``services/client_metrics.py``). ``None`` = sin definir.
     report_profile = Column(String(20), nullable=True)
+    # Su carpeta de Google Drive (migración ``client_docs_v1``).
+    drive_url = Column(String(500), nullable=True)
     # AI-generated onboarding intelligence
     onboarding_intelligence = Column(JSONB, nullable=True)
     # Per-client Slack digest template (null = default format)
@@ -914,8 +920,42 @@ class ClientDocument(TimestampMixin, Base):
     mime_type = Column(String(100), nullable=False, default="application/octet-stream")
     size_bytes = Column(Integer, nullable=False)
     content = Column(LargeBinary, nullable=False)
+    # Tema de Documentación (migración ``client_docs_v1``); NULL = General.
+    topic = Column(String(60), nullable=True)
 
     client = relationship("Client", lazy="noload")
+
+
+class ClientDocEntry(Base):
+    """Nota o enlace de la documentación de un cliente, dentro de un tema.
+
+    Los archivos siguen en ``client_documents`` y comparten temas. Nunca
+    contraseñas: van en Accesos. Migración ``client_docs_v1``.
+    """
+    __tablename__ = "client_doc_entries"
+    __table_args__ = (
+        CheckConstraint("kind IN ('note','link')", name="ck_client_doc_entries_kind"),
+        CheckConstraint("length(btrim(title)) > 0", name="ck_client_doc_entries_title"),
+        CheckConstraint("length(btrim(topic)) > 0", name="ck_client_doc_entries_topic"),
+        CheckConstraint(
+            "(kind = 'link' AND url ~ '^https?://') OR (kind = 'note' AND url IS NULL AND body IS NOT NULL)",
+            name="ck_client_doc_entries_content",
+        ),
+        Index("ix_client_doc_entries_client", "client_id"),
+    )
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    client_id = Column(Integer, ForeignKey("clients.id", ondelete="CASCADE"), nullable=False)
+    kind = Column(String(8), nullable=False)
+    topic = Column(String(60), nullable=False, default="General", server_default="General")
+    title = Column(String(200), nullable=False)
+    body = Column(Text, nullable=True)
+    url = Column(String(2000), nullable=True)
+    pinned = Column(Boolean, nullable=False, default=False, server_default="false")
+    created_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    updated_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
 
 
 # ═══════════════════════════════════════════════════════════════

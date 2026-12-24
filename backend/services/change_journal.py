@@ -55,6 +55,7 @@ from backend.db.models import (
     TaskTimeBlock,
     Client,
     ClientContact,
+    ClientDocEntry,
     ClientScopeRequest,
     GrowthIdea,
     Lead,
@@ -143,6 +144,9 @@ _SPECS: dict[type, _Spec] = {
     # Peticiones extra: las escribe una persona a mano y borrar una por error es
     # justo lo que el Deshacer debe cubrir. Hija del cliente (cascada).
     ClientScopeRequest: _Spec("client_scope_request", "title", "clients", "Petición extra", True, 1),
+    # Documentación del cliente (notas y enlaces). Los archivos no: el snapshot
+    # llevaría su contenido.
+    ClientDocEntry: _Spec("client_doc_entry", "title", "clients", "Documentación", True, 1),
     Lead:          _Spec("lead",          "company_name", "growth",   "Lead",      False, 0),
     GrowthIdea:    _Spec("growth_idea",   "title",        "growth",   "Idea",      True,  0),
     ProjectPhase:  _Spec("project_phase", "name",         "projects", "Fase",      True,  1),

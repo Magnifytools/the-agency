@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.db.models import Base, Client, Project
 from backend.startup import deployment_schema, schema_baseline
+from backend.startup.client_docs_schema import CONTRACT as CLIENT_DOCS_CONTRACT
 from backend.startup.google_business_schema import CONTRACT as GOOGLE_BUSINESS_CONTRACT
 from backend.startup.readiness import check_database_ready
 from backend.startup.schema_runner import run_schema_migrations
@@ -30,7 +31,7 @@ LEGACY = {
 # Engine v1 (engine_integration_v1) es otra integración y se queda entera.
 ENGINE_V1 = {("clients", "engine_client_id"), ("clients", "engine_url")}
 # Pasos publicados después de este (aditivos): llegan vacíos.
-LATER = {("clients", "report_profile")}
+LATER = {("clients", "report_profile"), ("clients", "drive_url")}
 # Tablas nuevas de pasos posteriores (no tocan clients ni projects).
 LATER_TABLES = {("digest_kpi_snapshots", c) for c in ("digest_id", "site_url", "payload", "computed_at")} | {
     (table, column) for table, cols in GOOGLE_BUSINESS_CONTRACT["columns"].items() for column in cols
@@ -39,6 +40,8 @@ LATER_TABLES = {("digest_kpi_snapshots", c) for c in ("digest_id", "site_url", "
 LATER_TABLES |= {("project_phases", c) for c in ("color", "owner_id", "show_in_week")}
 # Cronograma de Control SEO (seo_annotations_timeline_v1): columnas nuevas en seo_annotations.
 LATER_TABLES |= {("seo_annotations", c) for c in ("end_date", "lane", "certainty")}
+# Documentación del cliente (client_docs_v1).
+LATER_TABLES |= {("client_doc_entries", c) for c in CLIENT_DOCS_CONTRACT["columns"]["client_doc_entries"]} | {("client_documents", "topic")}
 
 
 async def reset(engine):

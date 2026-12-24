@@ -28,6 +28,7 @@ vi.mock("@/lib/api", () => ({
   clientStatusApi: { get: mocks.health },
 }))
 
+vi.mock("@/components/clients/docs/client-docs-tab", () => ({ ClientDocsTab: () => <div>ClientDocsTab</div> }))
 vi.mock("@/components/clients/ficha-tab", () => ({ FichaTab: () => <div>FichaTab</div> }))
 vi.mock("@/components/clients/client-overview", () => ({
   // Pasa lo que la página le entrega: así los tests de caché/permisos siguen viendo el estado.
@@ -351,6 +352,25 @@ describe("client detail areas", () => {
     show("contexto")
     expect(await screen.findByText("FichaTab")).toBeInTheDocument()
     expect(screen.getByLabelText("Área del cliente")).toHaveValue("relacion")
+  })
+
+  it("opens Documentación first in Relación and links the Drive folder from the header", async () => {
+    mocks.summary.mockResolvedValue({ ...summary, client: { ...summary.client, drive_url: "https://drive.google.com/drive/folders/1" } })
+    show("documentacion")
+    expect(await screen.findByText("ClientDocsTab")).toBeInTheDocument()
+    expect(screen.getByLabelText("Área del cliente")).toHaveValue("relacion")
+    expect(screen.getByRole("link", { name: "Drive" })).toHaveAttribute("href", "https://drive.google.com/drive/folders/1")
+  })
+
+  it("offers to add the Drive folder only to who can write the client", async () => {
+    const view = show("ficha")
+    await userEvent.click(await screen.findByRole("button", { name: "Añadir Drive" }))
+    expect(await screen.findByText("ClientDocsTab")).toBeInTheDocument()
+    view.unmount()
+    mocks.writePermissions = new Set()
+    show("contexto")
+    expect(await screen.findByText("FichaTab")).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Añadir Drive" })).not.toBeInTheDocument()
   })
 
   it("shows Control SEO in Resultados when the client has a Search Console property", async () => {

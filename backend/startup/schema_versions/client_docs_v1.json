@@ -1,0 +1,119 @@
+{
+  "version": "20261224_client_docs_v1",
+  "statements": [
+    "CREATE TABLE IF NOT EXISTS client_doc_entries (\n id SERIAL PRIMARY KEY,\n client_id INTEGER NOT NULL REFERENCES clients(id) ON DELETE CASCADE,\n kind VARCHAR(8) NOT NULL,\n topic VARCHAR(60) NOT NULL DEFAULT 'General',\n title VARCHAR(200) NOT NULL,\n body TEXT,\n url VARCHAR(2000),\n pinned BOOLEAN NOT NULL DEFAULT false,\n created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,\n updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL,\n created_at TIMESTAMPTZ NOT NULL DEFAULT now(),\n updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),\n CONSTRAINT ck_client_doc_entries_kind CHECK (kind IN ('note','link')),\n CONSTRAINT ck_client_doc_entries_title CHECK (length(btrim(title)) > 0),\n CONSTRAINT ck_client_doc_entries_topic CHECK (length(btrim(topic)) > 0),\n CONSTRAINT ck_client_doc_entries_content CHECK ((kind = 'link' AND url ~ '^https?://') OR (kind = 'note' AND url IS NULL AND body IS NOT NULL))\n)",
+    "CREATE INDEX IF NOT EXISTS ix_client_doc_entries_client ON client_doc_entries (client_id)",
+    "ALTER TABLE client_documents ADD COLUMN IF NOT EXISTS topic VARCHAR(60)",
+    "ALTER TABLE clients ADD COLUMN IF NOT EXISTS drive_url VARCHAR(500)",
+    "DO $$ BEGIN\n IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='public.clients'::regclass AND conname='ck_clients_drive_url') THEN\n  ALTER TABLE clients ADD CONSTRAINT ck_clients_drive_url CHECK (drive_url IS NULL OR drive_url LIKE 'https://drive.google.com/%');\n END IF;\nEND $$"
+  ],
+  "columns": {
+    "client_doc_entries": {
+      "id": [
+        "int4",
+        false,
+        null
+      ],
+      "client_id": [
+        "int4",
+        false,
+        null
+      ],
+      "kind": [
+        "varchar",
+        false,
+        8
+      ],
+      "topic": [
+        "varchar",
+        false,
+        60
+      ],
+      "title": [
+        "varchar",
+        false,
+        200
+      ],
+      "body": [
+        "text",
+        true,
+        null
+      ],
+      "url": [
+        "varchar",
+        true,
+        2000
+      ],
+      "pinned": [
+        "bool",
+        false,
+        null
+      ],
+      "created_by": [
+        "int4",
+        true,
+        null
+      ],
+      "updated_by": [
+        "int4",
+        true,
+        null
+      ],
+      "created_at": [
+        "timestamptz",
+        false,
+        null
+      ],
+      "updated_at": [
+        "timestamptz",
+        false,
+        null
+      ]
+    },
+    "client_documents": {
+      "topic": [
+        "varchar",
+        true,
+        60
+      ]
+    },
+    "clients": {
+      "drive_url": [
+        "varchar",
+        true,
+        500
+      ]
+    }
+  },
+  "foreign_keys": [
+    {
+      "table": "client_doc_entries",
+      "column": "client_id",
+      "references": "clients",
+      "on_delete": "c"
+    },
+    {
+      "table": "client_doc_entries",
+      "column": "created_by",
+      "references": "users",
+      "on_delete": "n"
+    },
+    {
+      "table": "client_doc_entries",
+      "column": "updated_by",
+      "references": "users",
+      "on_delete": "n"
+    }
+  ],
+  "checks": {
+    "client_doc_entries": [
+      "ck_client_doc_entries_kind",
+      "ck_client_doc_entries_title",
+      "ck_client_doc_entries_topic",
+      "ck_client_doc_entries_content"
+    ],
+    "clients": [
+      "ck_clients_drive_url"
+    ]
+  }
+}

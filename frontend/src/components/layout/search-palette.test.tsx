@@ -157,3 +157,19 @@ it("encuentra reportes y notas, y ofrece ir a la pantalla que casa con lo escrit
   expect(screen.getByRole("button", { name: /Llamar a Sage por el informe/ })).toBeInTheDocument()
   expect(screen.getByRole("button", { name: /^Reportes(?! de)/ })).toBeInTheDocument()
 })
+
+it("finds client documentation: notes open in the client and Drive in another tab", async () => {
+  const open = vi.spyOn(window, "open").mockReturnValue(null)
+  api.search.mockResolvedValue({ ...emptyResults, docs: [
+    { kind: "drive", id: 5, title: "Carpeta de Drive", topic: null, url: "https://drive.google.com/drive/folders/1", client_id: 5, client_name: "Sage" },
+    { kind: "note", id: 3, title: "Tono de voz", topic: "Diseño", url: null, client_id: 5, client_name: "Sage" },
+  ] })
+  show()
+  await userEvent.type(screen.getByRole("textbox", { name: "Buscar" }), "sage")
+  await userEvent.click(await screen.findByRole("button", { name: /Carpeta de Drive/ }))
+  expect(open).toHaveBeenCalledWith("https://drive.google.com/drive/folders/1", "_blank", "noopener,noreferrer")
+  expect(screen.getByTestId("location")).toHaveTextContent("/")
+  await userEvent.click(screen.getByRole("button", { name: /Tono de voz.*Sage · Diseño/ }))
+  expect(screen.getByTestId("location")).toHaveTextContent("/clients/5")
+  open.mockRestore()
+})

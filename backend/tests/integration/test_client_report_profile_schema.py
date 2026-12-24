@@ -49,7 +49,7 @@ async def test_upgrade_twice_keeps_clients_untouched(engine):
     await deployment_schema.migrate_schema(engine)
     await deployment_schema.check_deployment_ready(engine)
     async with engine.connect() as conn:
-        assert await conn.scalar(text("SELECT to_jsonb(c) - 'report_profile' FROM clients c WHERE id=1")) == before
+        assert await conn.scalar(text("SELECT to_jsonb(c) - 'report_profile' - 'drive_url' FROM clients c WHERE id=1")) == before
         assert await conn.scalar(text("SELECT report_profile FROM clients WHERE id=1")) is None
 
 

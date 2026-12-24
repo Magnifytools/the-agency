@@ -22,6 +22,32 @@ export interface AppNews {
 
 export const APP_NEWS: AppNews[] = [
   {
+    id: "2026-12-documentacion-cliente",
+    date: "2026-12-24",
+    title: "Novedad: la documentación de cada cliente, ordenada",
+    intro: "Cada cliente tiene ahora un sitio para guardar lo que hay que saber de él y encontrarlo después. Está en su ficha, en Relación → Documentación.",
+    module: "clients",
+    items: [
+      {
+        title: "Notas, enlaces y archivos por temas",
+        body: "Tono de voz, actas, contratos, el enlace a un documento… Cada cosa va en su tema (Estrategia, Contenidos, Técnico o el que escribas) y lo importante se puede fijar arriba. Los documentos que ya habíais subido están ahí, en General.",
+      },
+      {
+        title: "Se encuentra desde cualquier pantalla",
+        body: "Pulsa ⌘K y escribe lo que buscas, con el cliente si quieres: «contrato sage». Mira también dentro del texto de las notas.",
+      },
+      {
+        title: "Su carpeta de Drive, a un clic",
+        body: "Pega una vez el enlace de la carpeta y sale el botón «Drive» arriba, en la ficha del cliente.",
+      },
+      {
+        title: "Las contraseñas, en Accesos",
+        body: "La documentación la ve todo el que puede ver clientes. Usuarios y contraseñas siguen en la pestaña Accesos.",
+      },
+    ],
+    link: { label: "Ir a Clientes", href: "/clients" },
+  },
+  {
     id: "2026-12-reportes-update-interno",
     date: "2026-12-24",
     title: "Novedad: Reportes y Update interno, por separado",

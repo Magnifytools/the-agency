@@ -11,7 +11,6 @@ const mocks = vi.hoisted(() => ({
   canWrite: false,
   isAdmin: false,
   contacts: vi.fn(),
-  documents: vi.fn(),
   update: vi.fn(),
 }))
 
@@ -22,12 +21,6 @@ vi.mock("@/lib/api", () => ({
   api: { post: vi.fn() },
   clientsApi: {
     update: mocks.update,
-    documents: {
-      list: mocks.documents,
-      upload: vi.fn(),
-      delete: vi.fn(),
-      downloadUrl: vi.fn(),
-    },
   },
   contactsApi: { list: mocks.contacts, create: vi.fn(), update: vi.fn(), delete: vi.fn() },
 }))
@@ -46,16 +39,12 @@ describe("client reader controls", () => {
     mocks.canWrite = false
     mocks.isAdmin = false
     mocks.contacts.mockResolvedValue([{ id: 7, name: "Ana", is_primary: false }])
-    mocks.documents.mockResolvedValue([{ id: 9, name: "Brief.pdf", mime_type: "application/pdf", size_bytes: 1, created_at: "2026-01-01" }])
   })
 
-  it("keeps the ficha readable while hiding client write actions", async () => {
+  it("keeps the ficha readable while hiding client write actions", () => {
     show(<FichaTab client={client} />)
 
     expect(screen.getByDisplayValue("Contexto existente")).toHaveAttribute("readonly")
-    expect(screen.queryByRole("button", { name: /Subir documento/ })).not.toBeInTheDocument()
-    expect(await screen.findByText("Brief.pdf")).toBeInTheDocument()
-    expect(screen.queryByTitle("Eliminar")).not.toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Generar" })).not.toBeInTheDocument()
   })
 
@@ -118,7 +107,6 @@ describe("client reader controls", () => {
     show(<><FichaTab client={client} /><ContactList clientId={5} /><ClientAiAdvisor clientId={5} /></>)
 
     expect(await screen.findByText("Ana")).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: /Subir documento/ })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: /Nuevo contacto/ })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Pedir recomendaciones" })).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Generar" })).not.toBeInTheDocument()

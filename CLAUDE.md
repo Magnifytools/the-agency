@@ -1823,6 +1823,28 @@ admin_users, admin_settings
   cubre el Deshacer; no guarda secretos ni es de finanzas.
 - Fuera de la IA, del MCP y de los resúmenes del cliente (es interno).
 
+## Documentación del cliente y carpeta de Drive (24 dic 2026)
+- **Qué es**: pestaña «Documentación» de la ficha (la primera de Relación,
+  `?tab=documentacion`, `components/clients/docs/`): notas y enlaces
+  (`client_doc_entries`, migración `client_docs_v1`) y archivos (`client_documents`,
+  los de siempre, que ganan `topic`; NULL = General), agrupados por **tema** (texto
+  libre con sugeridos, ≤ 60; General primero, «Técnico» = «tecnico»), lo fijado
+  arriba. Salieron de Contexto, donde queda el texto largo `Client.context`.
+- **API** (leer/escribir = `clients`): `/api/clients/{id}/docs` GET/POST/PATCH/DELETE
+  (`api/routes/client_docs.py`; el tipo no cambia) y `PATCH /documents/{doc_id}`
+  (tema y descripción). Los enlaces se validan (`clean_url`: http(s), sin usuario ni
+  contraseña dentro).
+- **Drive**: `clients.drive_url` (sólo `https://drive.google.com/…`, con CHECK), se
+  guarda con el PUT del cliente. Botón «Drive» en la cabecera. Es un enlace: la app no
+  lee nada de Drive.
+- **⌘K** (`results.docs` de `GET /api/search`, `_search_docs`): cada palabra en el
+  título, texto, tema, enlace o cliente, sin acentos; el nombre del cliente solo no
+  basta. «drive sage» abre la carpeta. `?doc=doc-ID|archivo-ID` abre y señala una fila.
+- Notas y enlaces entran en el Deshacer (`client_doc_entry`, hija del cliente); los
+  archivos, no. Fuera de la IA y del MCP. No es sitio para contraseñas: van en Accesos.
+- Tests: `tests/integration/test_client_docs.py`, `test_client_docs_schema.py`,
+  `docs/client-docs-tab.test.tsx`, `lib/client-docs.test.ts`.
+
 ## Accesos (contraseñas compartidas)
 
 - **Qué es**: `/credentials` (Ajustes → Accesos) y pestaña Accesos de la ficha

@@ -24,7 +24,7 @@ export function ActionMenu({ label, items, icon, title = "Más acciones", disabl
   disabled?: boolean
 }) {
   const [open, setOpen] = useState(false)
-  const [position, setPosition] = useState<{ top: number; right: number }>({ top: 0, right: 0 })
+  const [position, setPosition] = useState<{ top?: number; bottom?: number; right: number }>({ top: 0, right: 0 })
   const triggerRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const menuId = useId()
@@ -54,7 +54,13 @@ export function ActionMenu({ label, items, icon, title = "Más acciones", disabl
   const toggle = () => {
     if (!open && triggerRef.current) {
       const rect = triggerRef.current.getBoundingClientRect()
-      setPosition({ top: rect.bottom + 4, right: Math.max(8, window.innerWidth - rect.right) })
+      const right = Math.max(8, window.innerWidth - rect.right)
+      // Hacia arriba si abajo no cabe (36 px por acción; 64 = la barra inferior del móvil).
+      const height = items.length * 36 + 10
+      const below = window.innerHeight - rect.bottom - 64
+      setPosition(below < height && rect.top > height
+        ? { bottom: window.innerHeight - rect.top + 4, right }
+        : { top: rect.bottom + 4, right })
     }
     setOpen(!open)
   }

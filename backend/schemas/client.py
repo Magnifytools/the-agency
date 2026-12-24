@@ -5,6 +5,7 @@ from datetime import datetime
 from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from backend.db.models import ContractType, ClientStatus
+from backend.schemas.client_doc import clean_drive_url
 from backend.services.ga4_leads import clean_lead_events
 from backend.services.seo_control import clean_brand_terms, clean_page_groups
 from backend.services.seo_traffic import SeoTrend
@@ -85,6 +86,13 @@ class ClientUpdate(BaseModel):
     # Tipo de informe: decide las métricas clave de la pestaña Métricas.
     # null = sin definir.
     report_profile: Optional[ReportProfile] = None
+    # Carpeta de Google Drive del cliente.
+    drive_url: Optional[str] = None
+
+    @field_validator("drive_url")
+    @classmethod
+    def _drive_url(cls, value):
+        return clean_drive_url(value)
 
 
 class ClientResponse(BaseModel):
@@ -104,6 +112,7 @@ class ClientResponse(BaseModel):
     seo_page_groups: list[dict] = Field(default_factory=list)
     ga4_lead_events: list[str] = Field(default_factory=lambda: ["generate_lead"])
     report_profile: Optional[ReportProfile] = None
+    drive_url: Optional[str] = None
     # Revenue intelligence
     is_internal: bool = False
     intermediary_name: Optional[str] = None
@@ -149,6 +158,7 @@ class ClientDocumentResponse(BaseModel):
     client_id: int
     name: str
     description: Optional[str] = None
+    topic: Optional[str] = None
     mime_type: str
     size_bytes: int
     created_at: datetime
