@@ -528,7 +528,9 @@ admin_users, admin_settings
   tareas, resúmenes (por cliente, `digest_visibility_clause`), notas por aclarar
   propias e "Ir a" cualquier pantalla del menú.
 - **Alertas**: posponer con "Mañana a las 9", "El lunes a las 9" o "En una
-  semana"; motivos frecuentes para descartar.
+  semana"; motivos frecuentes para descartar. En el bloque resumido (Mi agenda,
+  campana, panel) cada alerta tiene reloj (posponer) y ✕ (descartar con un clic, sin
+  pedir motivo), con «Deshacer» en el aviso (`CompactIncident`).
 - **Ficha del cliente**: "Panel" se llama "Horas y rentabilidad". Ya no hay
   pestaña de Engine (un `?tab=seo` guardado abre la Vista general).
 - Acciones secundarias de una fila: `components/ui/action-menu.tsx` (menú
