@@ -2,7 +2,9 @@ import { useId, useState } from "react"
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import axios from "axios"
 import { Link } from "react-router-dom"
-import { AlertTriangle, Clock3, ExternalLink, RefreshCw } from "lucide-react"
+import { AlertTriangle, Clock3, ExternalLink, RefreshCw, X } from "lucide-react"
+import { toast } from "sonner"
+import { ActionMenu } from "@/components/ui/action-menu"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -59,6 +61,57 @@ const SNOOZE_PRESETS: { label: string; until: (now: Date) => Date }[] = [
   { label: "En una semana", until: (now) => { const d = new Date(now); d.setDate(d.getDate() + 7); return d } },
 ]
 const DISMISS_REASONS = ["Ya está hablado con el cliente", "No aplica a este cliente", "Falsa alarma"]
+
+// En el bloque resumido se descarta con un clic, sin pedir motivo (el servidor exige uno).
+const QUICK_DISMISS_REASON = "Descartada desde el resumen de alertas"
+
+/** Fila del bloque resumido (Mi agenda, campana…): abrir, posponer o descartar sin ir a Alertas. */
+function CompactIncident({ incident, userId, onNavigate }: { incident: Incident; userId: number; onNavigate?: () => void }) {
+  const queryClient = useQueryClient()
+  const reload = () => queryClient.invalidateQueries({ queryKey: incidentKeys.all(userId) })
+  const onError = (error: unknown) => {
+    toast.error(conflictMessage(error) ?? (isUncertain(error)
+      ? "No se pudo confirmar si se aplicó la decisión. Mira la lista antes de repetirla."
+      : getErrorMessage(error, "No se pudo guardar la decisión.")))
+    return reload()
+  }
+  const undo = useMutation({
+    mutationFn: (saved: Incident) => incidentsApi.decide(saved.id, { revision: saved.revision, action: "reactivate" }),
+    onSuccess: reload,
+    onError,
+  })
+  const decision = useMutation({
+    mutationFn: (request: { action: "dismiss" } | { action: "snooze"; until: string }) =>
+      incidentsApi.decide(incident.id, { revision: incident.revision, ...request, ...(request.action === "dismiss" ? { reason: QUICK_DISMISS_REASON } : {}) }),
+    // En las opciones del hook, no en mutate(): la fila ya puede haber desaparecido.
+    onSuccess: (saved, request) => {
+      toast.success(request.action === "dismiss" ? "Alerta descartada" : "Alerta pospuesta", {
+        action: { label: "Deshacer", onClick: () => undo.mutate(saved) },
+      })
+      return reload()
+    },
+    onError,
+  })
+  return (
+    <div className="flex items-start gap-1 rounded-lg border border-border pr-1 hover:bg-muted/50">
+      <Link to={incident.href} onClick={onNavigate} className="min-w-0 flex-1 rounded-lg px-3 py-2">
+        <p className="text-sm font-medium">{incident.title}</p>
+        {incident.message && <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{incident.message}</p>}
+      </Link>
+      <div className="flex shrink-0 items-center py-1">
+        <ActionMenu label={`Posponer: ${incident.title}`} title="Posponer" icon={<Clock3 className="h-4 w-4" />} disabled={decision.isPending}
+          items={SNOOZE_PRESETS.map((preset) => ({
+            label: preset.label,
+            onSelect: () => decision.mutate({ action: "snooze", until: preset.until(new Date()).toISOString() }),
+          }))} />
+        <Button type="button" variant="ghost" size="sm" aria-label={`Descartar: ${incident.title}`} title="Descartar"
+          disabled={decision.isPending} onClick={() => decision.mutate({ action: "dismiss" })}>
+          <X className="h-4 w-4" />
+        </Button>
+      </div>
+    </div>
+  )
+}
 
 export function IncidentInbox({ userId, compact = false, onNavigate }: { userId: number; compact?: boolean; onNavigate?: () => void }) {
   const queryClient = useQueryClient()
@@ -210,10 +263,7 @@ export function IncidentInbox({ userId, compact = false, onNavigate }: { userId:
       ) : (
         <div className="space-y-3">
           {incidents.map((incident) => compact ? (
-            <Link key={incident.id} to={incident.href} onClick={onNavigate} className="block rounded-lg border border-border px-3 py-2 hover:bg-muted/50">
-              <p className="text-sm font-medium">{incident.title}</p>
-              {incident.message && <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{incident.message}</p>}
-            </Link>
+            <CompactIncident key={incident.id} incident={incident} userId={userId} onNavigate={onNavigate} />
           ) : (
             <Card key={incident.id}>
               <CardContent className="space-y-3 p-4 sm:p-5">

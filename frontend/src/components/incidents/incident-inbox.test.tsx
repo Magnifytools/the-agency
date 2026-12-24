@@ -10,6 +10,9 @@ vi.mock("@/lib/incidents-api", async (importOriginal) => ({
   incidentsApi,
 }))
 
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
+vi.mock("sonner", () => ({ toast }))
+
 const incident = {
   id: 31, revision: 4, condition_type: "task_overdue", state: "active", severity: "warning",
   title: "Tarea vencida: Preparar propuesta", message: "El compromiso venció ayer.", href: "/tasks?task=9",
@@ -93,11 +96,10 @@ it("keeps decisions blocked when the required refresh also fails", async () => {
   expect(incidentsApi.decide).toHaveBeenCalledTimes(1)
 })
 
-it("uses a short read-only compact inbox and links to the complete page", async () => {
+it("uses a short compact inbox and links to the complete page", async () => {
   incidentsApi.list.mockResolvedValue({ items: Array.from({ length: 7 }, (_, index) => ({ ...incident, id: index + 1, title: `Aviso ${index + 1}` })), next_cursor: 7 })
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><IncidentInbox userId={7} compact /></MemoryRouter></QueryClientProvider>)
   expect(await screen.findByText("Aviso 1")).toBeInTheDocument()
-  expect(screen.queryByRole("button", { name: "Posponer" })).not.toBeInTheDocument()
   expect(screen.getAllByRole("link")).toHaveLength(6)
   expect(screen.getByRole("link", { name: "Ver todas las alertas" })).toHaveAttribute("href", "/incidents")
 })
@@ -124,4 +126,31 @@ it("los motivos frecuentes rellenan el descarte", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Falsa alarma" }))
   fireEvent.click(screen.getByRole("button", { name: "Confirmar descarte" }))
   await waitFor(() => expect(incidentsApi.decide).toHaveBeenCalledWith(31, expect.objectContaining({ action: "dismiss", reason: "Falsa alarma" })))
+})
+
+it("en el resumen se descarta con un clic y el aviso deja deshacerlo", async () => {
+  setup(true)
+  fireEvent.click(await screen.findByRole("button", { name: `Descartar: ${incident.title}` }))
+  await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Alerta descartada", expect.anything()))
+  expect(incidentsApi.decide).toHaveBeenCalledWith(31, { revision: 4, action: "dismiss", reason: expect.stringMatching(/\S/) })
+  await waitFor(() => expect(incidentsApi.list).toHaveBeenCalledTimes(2))
+  toast.success.mock.calls[0][1].action.onClick()
+  await waitFor(() => expect(incidentsApi.decide).toHaveBeenLastCalledWith(31, { revision: 5, action: "reactivate" }))
+})
+
+it("en el resumen se pospone desde el menú del reloj", async () => {
+  setup(true)
+  fireEvent.click(await screen.findByRole("button", { name: `Posponer: ${incident.title}` }))
+  fireEvent.click(screen.getByRole("menuitem", { name: "En una semana" }))
+  await waitFor(() => expect(incidentsApi.decide).toHaveBeenCalledWith(31, { revision: 4, action: "snooze", until: expect.any(String) }))
+  await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Alerta pospuesta", expect.anything()))
+})
+
+it("en el resumen, si la alerta cambió en otro sitio, avisa y recarga sin repetir", async () => {
+  incidentsApi.decide.mockRejectedValueOnce({ isAxiosError: true, response: { status: 409, data: { detail: { current: { state: "resolved" } } } } })
+  setup(true)
+  fireEvent.click(await screen.findByRole("button", { name: `Descartar: ${incident.title}` }))
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringContaining("Resueltos")))
+  await waitFor(() => expect(incidentsApi.list).toHaveBeenCalledTimes(2))
+  expect(incidentsApi.decide).toHaveBeenCalledTimes(1)
 })

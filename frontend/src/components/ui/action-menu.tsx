@@ -16,7 +16,13 @@ export interface ActionMenuItem {
  * (no lo recorta el overflow de la tabla) y se cierra al elegir, con Escape o
  * con un clic fuera.
  */
-export function ActionMenu({ label, items }: { label: string; items: ActionMenuItem[] }) {
+export function ActionMenu({ label, items, icon, title = "Más acciones", disabled }: {
+  label: string
+  items: ActionMenuItem[]
+  icon?: ReactNode
+  title?: string
+  disabled?: boolean
+}) {
   const [open, setOpen] = useState(false)
   const [position, setPosition] = useState<{ top: number; right: number }>({ top: 0, right: 0 })
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -55,9 +61,9 @@ export function ActionMenu({ label, items }: { label: string; items: ActionMenuI
 
   return (
     <>
-      <Button ref={triggerRef} type="button" variant="ghost" size="sm" aria-label={label} title="Más acciones"
+      <Button ref={triggerRef} type="button" variant="ghost" size="sm" aria-label={label} title={title} disabled={disabled}
         aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined} onClick={toggle}>
-        <MoreHorizontal className="w-4 h-4" />
+        {icon ?? <MoreHorizontal className="w-4 h-4" />}
       </Button>
       {open && (
         <div ref={menuRef} id={menuId} role="menu" aria-label={label} style={position}
