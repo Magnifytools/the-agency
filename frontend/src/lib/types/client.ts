@@ -187,12 +187,29 @@ export interface ClientDashboard {
 export type ClientStatusLevel = "ok" | "watch" | "act" | "no_data"
 
 /** Estado explicado de un cliente: una fila de la cartera. */
+export interface ClientNextStep {
+  kind: "overdue" | "followup" | "next" | "digest_monthly" | "digest_weekly" | "budget"
+    | "web_down" | "web_blocked" | "web_changes" | "seo" | "seo_stale"
+  /** Sólo en los pasos de tarea. */
+  title: string | null
+  task_id: number | null
+  owner: string | null
+  /** false = quien mira no puede saber quién lo lleva (no es «sin responsable»). */
+  owner_visible: boolean
+  date: string | null
+  waiting_for: string | null
+  /** Tarea abierta de la que depende ésta. */
+  blocked_by: { id: number; title: string } | null
+}
+
 export interface ClientStatusRow {
   client_id: number
   client_name: string
   status: ClientStatusLevel
   /** Motivos de Vigilar/Actuar, lo que pide actuar primero. */
   reasons: string[]
+  /** Qué hacer con el motivo principal (o la próxima tarea si nada preocupa). null = nada que proponer. */
+  next_step?: ClientNextStep | null
   seo: {
     source: "search_console"
     clicks: number
@@ -200,6 +217,8 @@ export interface ClientStatusRow {
     change_pct: number | null
     trend: "up" | "stable" | "down" | "drop_alert" | null
     as_of: string | null
+    /** Importación parada: su tendencia es de otra fecha y no decide el estado. */
+    stale?: boolean
   } | null
   /** Una señal por cadencia encendida (mensual primero); vacía sin política. */
   digests: ClientDigestSignal[]
@@ -227,6 +246,47 @@ export interface ClientStatusRow {
 }
 
 export type ClientCohort = "all" | "external" | "internal"
+
+/** Tráfico de Google de una web (o de la suma) en el periodo del panel de clientes. */
+export interface ClientSearchFigures {
+  start: string
+  /** Último día con datos: el final de la ventana. */
+  as_of: string
+  clicks: number
+  clicks_previous: number
+  clicks_change_pct: number | null
+  impressions: number
+  impressions_change_pct: number | null
+  ctr: number | null
+  /** Puntos porcentuales frente al periodo anterior. */
+  ctr_change: number | null
+  position: number | null
+  /** Negativo = mejora (más arriba en Google). */
+  position_change: number | null
+  trend: "up" | "stable" | "down" | "drop_alert" | null
+  /** Días con más clics que el mismo día del periodo anterior. */
+  better_days: number
+  clicks_series: number[]
+  impressions_series: number[]
+}
+
+export interface ClientSearchItem {
+  client_id: number
+  site_url: string | null
+  website: string | null
+  /** Datos parados: ni filtra ni ordena por tendencia y, si va por detrás de las demás, no suma. */
+  stale: boolean
+  /** null con `site_url` = aún sin importar. */
+  search: ClientSearchFigures | null
+}
+
+export type ClientPanelDays = 7 | 28 | 90
+
+export interface ClientSearchPanel {
+  days: ClientPanelDays
+  total: (ClientSearchFigures & { sites: number; stale: boolean }) | null
+  items: ClientSearchItem[]
+}
 
 // Client Summary
 export interface ClientSummary {

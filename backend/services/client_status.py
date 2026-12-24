@@ -19,6 +19,11 @@ web (la integración con Vigil se retiró del código en la fase 3b).
 
 Disponibilidad de la web (monitor de caídas, módulo ``web``): una caída abierta
 es Actuar; un bloqueo largo (no podemos comprobarla) es Vigilar.
+
+Orden de los motivos: dentro de cada nivel, primero lo que el equipo tiene entre
+manos (web, tareas, resúmenes…) y al final el tráfico de Google (``_KINDS``). El
+primero es el principal: decide el siguiente paso (``client_next_step``) y qué
+cliente encabeza la cartera.
 """
 
 from __future__ import annotations
@@ -43,12 +48,13 @@ from backend.db.models import (
     UserRole,
     WeeklyDigest,
 )
+from backend.services.client_next_step import attach_next_steps
 from backend.services.dashboard_access import has_module_read
 from backend.services.digest_periods import enabled_cadences, period_cadence_sql, policy_digest_period
 from backend.services.gsc_service import normalize_site_url
 from backend.services.incident_report_conditions import delivery_is_confirmed
 from backend.services.recurring_fee import active_monthly_fees
-from backend.services.seo_traffic import traffic_by_site
+from backend.services.seo_traffic import is_outdated, traffic_by_site
 from backend.services.temporal import business_today, civil_day_utc_bounds
 from backend.services.time_entry_dates import time_entry_civil_period
 from backend.services import ga4_service
@@ -59,6 +65,9 @@ from backend.services.web.uptime_views import client_blocks as uptime_blocks, st
 
 Status = Literal["ok", "watch", "act", "no_data"]
 _RANK = {"no_data": 0, "ok": 1, "watch": 2, "act": 3}
+# Qué motivo manda a igual nivel: lo operativo antes que el tráfico de Google.
+_KINDS = ("web_down", "overdue", "digest_monthly", "digest_weekly", "followup", "budget",
+          "web_blocked", "web_changes", "seo", "seo_stale")
 
 # Ventana del tráfico: `seo_window` (28 días) de `seo_control`, vía `seo_traffic`:
 # la misma que Control SEO, el semáforo de la lista y la incidencia de caída.
@@ -80,6 +89,7 @@ class Viewer:
     digests: bool
     timesheet: bool
     web: bool = False
+    projects: bool = False
 
     @classmethod
     def of(cls, user: User) -> "Viewer":
@@ -89,23 +99,28 @@ class Viewer:
             digests=has_module_read(user, "digests"),
             timesheet=has_module_read(user, "timesheet"),
             web=has_module_read(user, "web"),
+            projects=has_module_read(user, "projects"),
         )
 
 
 @dataclass
 class _Signals:
-    reasons: list[tuple[str, str]] = field(default_factory=list)  # (status, motivo)
+    reasons: list[tuple[str, str, str]] = field(default_factory=list)  # (status, motivo, clase)
     measured: bool = False
 
-    def add(self, status: Status, reason: str | None = None) -> None:
+    def add(self, status: Status, reason: str | None = None, kind: str = "") -> None:
         self.measured = True
         if status in ("watch", "act") and reason:
-            self.reasons.append((status, reason))
+            self.reasons.append((status, reason, kind))
+
+    def ordered(self) -> list[tuple[str, str, str]]:
+        """Primero lo que pide actuar; a igual nivel, el orden de ``_KINDS``."""
+        return sorted(self.reasons, key=lambda r: (-_RANK[r[0]], _KINDS.index(r[2])))
 
     def overall(self) -> Status:
         if not self.measured:
             return "no_data"
-        worst = max((_RANK[s] for s, _ in self.reasons), default=_RANK["ok"])
+        worst = max((_RANK[s] for s, _, _ in self.reasons), default=_RANK["ok"])
         return next(k for k, v in _RANK.items() if v == worst)
 
 
@@ -306,7 +321,7 @@ def _digest_signals(
 async def portfolio(
     db, clients: list[Client], viewer: Viewer, *, today: date | None = None, detail: bool = False,
 ) -> list[dict]:
-    """Una fila por cliente con sus señales y su estado. Consultas por lotes.
+    """Una fila por cliente con sus señales, su estado y su siguiente paso. Por lotes.
 
     ``detail`` añade lo que sólo pinta la ficha de un cliente (``ready``: lo
     listo para entregar); la cartera no lo muestra y no lo calcula.
@@ -338,14 +353,17 @@ async def portfolio(
         if site and site in gsc:
             g = gsc[site]
             seo = {"source": "search_console", "clicks": g["clicks"], "clicks_previous": g["previous"],
-                   "change_pct": g["change_pct"], "trend": g["trend"], "as_of": g["as_of"].isoformat()}
+                   "change_pct": g["change_pct"], "trend": g["trend"], "as_of": g["as_of"].isoformat(), "stale": is_outdated(g["as_of"], today)}
         row["seo"] = seo
-        if seo and seo["trend"]:
+        if seo and seo["stale"]:
+            # Con la importación parada no se sabe si cae: se avisa de eso, no de una caída vieja.
+            signals.add("watch", f"Sin datos nuevos de Google desde el {g['as_of']:%d/%m/%Y}", "seo_stale")
+        elif seo and seo["trend"]:
             change = seo["change_pct"]
             if seo["trend"] == "drop_alert":
-                signals.add("act", f"El tráfico de Google cae un {abs(change):.0f} % en 28 días")
+                signals.add("act", f"El tráfico de Google cae un {abs(change):.0f} % en 28 días", "seo")
             elif seo["trend"] == "down":
-                signals.add("watch", f"El tráfico de Google baja un {abs(change):.0f} % en 28 días")
+                signals.add("watch", f"El tráfico de Google baja un {abs(change):.0f} % en 28 días", "seo")
             else:
                 signals.add("ok")
 
@@ -355,11 +373,11 @@ async def portfolio(
         row["digests"] = digests
         row["digest"] = max(digests, key=lambda d: _DIGEST_WORST[d["state"]]) if digests else None
         for digest in digests:
-            name = _CADENCE_NAME[digest["cadence"]]
+            name, kind = _CADENCE_NAME[digest["cadence"]], f"digest_{digest['cadence']}"
             if digest["state"] == "late":
-                signals.add("act", f"{name[0].upper()}{name[1:]} está atrasado")
+                signals.add("act", f"{name[0].upper()}{name[1:]} está atrasado", kind)
             elif digest["state"] == "due":
-                signals.add("watch", f"Toca enviar {name}")
+                signals.add("watch", f"Toca enviar {name}", kind)
             else:
                 signals.add("ok")
 
@@ -368,13 +386,13 @@ async def portfolio(
             t = tasks.get(client.id, {"overdue": 0, "waiting": 0, "followups_late": 0})
             row["tasks"] = t
             if t["overdue"] >= OVERDUE_ACT:
-                signals.add("act", f"{t['overdue']} tareas vencidas")
+                signals.add("act", f"{t['overdue']} tareas vencidas", "overdue")
             elif t["overdue"]:
-                signals.add("watch", f"{t['overdue']} tarea{'s' if t['overdue'] > 1 else ''} vencida{'s' if t['overdue'] > 1 else ''}")
+                signals.add("watch", f"{t['overdue']} tarea{'s' if t['overdue'] > 1 else ''} vencida{'s' if t['overdue'] > 1 else ''}", "overdue")
             else:
                 signals.add("ok")
             if t["followups_late"]:
-                signals.add("watch", f"{t['followups_late']} seguimiento{'s' if t['followups_late'] > 1 else ''} con el cliente sin hacer")
+                signals.add("watch", f"{t['followups_late']} seguimiento{'s' if t['followups_late'] > 1 else ''} con el cliente sin hacer", "followup")
         else:
             row["tasks"] = None
 
@@ -392,9 +410,9 @@ async def portfolio(
                 consumption = round(e["cost"] * 100 / e["fee"], 0)
                 month.update({"fee": e["fee"], "consumption_pct": consumption})
                 if consumption >= CONSUMPTION_ACT_PCT:
-                    signals.add("act", f"El trabajo del mes ya cuesta el {consumption:.0f} % de la cuota")
+                    signals.add("act", f"El trabajo del mes ya cuesta el {consumption:.0f} % de la cuota", "budget")
                 elif consumption >= CONSUMPTION_WATCH_PCT:
-                    signals.add("watch", f"El trabajo del mes va por el {consumption:.0f} % de la cuota")
+                    signals.add("watch", f"El trabajo del mes va por el {consumption:.0f} % de la cuota", "budget")
                 else:
                     signals.add("ok")
             row["month"] = month
@@ -409,7 +427,7 @@ async def portfolio(
         if row["web_changes"] and row["web_changes"]["last_checked_at"]:
             reason = web_change_reason(row["web_changes"])
             if reason:
-                signals.add(*reason)
+                signals.add(*reason, "web_changes")
             else:
                 signals.add("ok")
 
@@ -418,15 +436,19 @@ async def portfolio(
         if row["uptime"] and row["uptime"]["last_checked_at"]:
             reason = uptime_reason(row["uptime"])
             if reason:
-                signals.add(*reason)
+                signals.add(*reason, f"web_{row['uptime']['alert']}")
             else:
                 signals.add("ok")
 
         status = signals.overall()
         row["status"] = status
-        # Primero lo que pide actuar.
-        row["reasons"] = [r for s, r in signals.reasons if s == "act"] + [r for s, r in signals.reasons if s == "watch"]
+        ordered = signals.ordered()
+        row["reasons"] = [reason for _, reason, _ in ordered]
+        row["main_reason"] = ordered[0][2] if ordered else None
         rows.append(row)
 
-    rows.sort(key=lambda r: (-_RANK[r["status"]], r["client_name"].lower()))
+    await attach_next_steps(db, rows, viewer, today, grace_days=DIGEST_GRACE_DAYS)
+    rows.sort(key=lambda r: (
+        -_RANK[r["status"]], _KINDS.index(r["main_reason"]) if r["main_reason"] else 0, r["client_name"].lower(),
+    ))
     return rows

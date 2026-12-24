@@ -42,6 +42,8 @@ export interface User {
     notifications_discord?: boolean
     /** Última novedad de la app que ya vio (`lib/app-news.ts`). */
     news_seen?: string
+    /** Clientes fijados arriba en el panel de Clientes (sólo para esta persona). */
+    clients_pinned?: number[]
   } | null
   region?: string | null
   locality?: string | null

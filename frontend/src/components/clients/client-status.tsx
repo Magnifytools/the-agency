@@ -38,7 +38,7 @@ export function SeoCell({ seo }: { seo: ClientStatusRow["seo"] }) {
     <div className="text-xs">
       <span className="mono">{seo.clicks.toLocaleString("es-ES")}</span> clics
       {seo.change_pct != null && <span className={`ml-1 font-medium ${color}`}>{pct(seo.change_pct)}</span>}
-      <p className="text-muted-foreground">Search Console · 28 días</p>
+      <p className="text-muted-foreground">Search Console · 28 días{seo.stale && seo.as_of ? ` hasta el ${new Date(`${seo.as_of}T12:00:00`).toLocaleDateString("es-ES", { day: "numeric", month: "short" })}` : ""}</p>
     </div>
   )
 }

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react"
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router-dom"
 import { beforeEach, describe, expect, it, vi } from "vitest"
@@ -13,6 +13,7 @@ const api = vi.hoisted(() => ({
   recoverOnboarding: vi.fn(),
   extractContext: vi.fn(),
   health: vi.fn(),
+  searchPanel: vi.fn(),
 }))
 
 vi.mock("@/lib/api", () => ({
@@ -26,7 +27,8 @@ vi.mock("@/lib/api", () => ({
     hardDelete: vi.fn(),
     extractContext: api.extractContext,
   },
-  clientStatusApi: { portfolio: api.health },
+  clientStatusApi: { portfolio: api.health, searchPanel: api.searchPanel },
+  usersApi: { update: vi.fn() },
 }))
 const auth = vi.hoisted(() => ({
   user: { id: 7 },
@@ -77,6 +79,7 @@ describe("ClientsPage recovery states", () => {
     vi.clearAllMocks()
     api.clients.mockResolvedValue({ items: [], total: 0, page: 1, page_size: 25 })
     api.health.mockResolvedValue([])
+    api.searchPanel.mockResolvedValue({ days: 28, total: null, items: [] })
     api.onboard.mockResolvedValue({ status: "confirmed", client_id: 18, contact_ids: [], project_id: null, replayed: false, undo_state: "available", change_log_id: 1 })
     api.recoverOnboarding.mockResolvedValue({ status: "not_committed", client_id: null, contact_ids: [], project_id: null, replayed: false, undo_state: "unavailable", change_log_id: null })
     auth.user = { id: 7 }
@@ -209,11 +212,12 @@ describe("ClientsPage recovery states", () => {
     ])
     showPortfolio()
 
-    expect((await screen.findAllByText("Actuar")).length).toBeGreaterThan(0)
-    expect(screen.getByText("1 actuar · 1 bien")).toBeInTheDocument()
-    expect(screen.getAllByText("3 tareas vencidas").length).toBeGreaterThan(0)
-    expect(screen.getAllByText("-70 %").length).toBeGreaterThan(0)
-    expect(screen.getAllByText("Ninguna señal preocupa.").length).toBeGreaterThan(0)
+    const attention = within(await screen.findByRole("region", { name: "Necesita atención" }))
+    expect(attention.getByRole("link", { name: "Cliente urgente" })).toHaveAttribute("href", "/clients/4")
+    expect(attention.getByText("3 tareas vencidas")).toBeInTheDocument()
+    expect(attention.getByText("y 1 motivo más")).toBeInTheDocument()
+    expect(screen.getByRole("article", { name: "Cliente tranquilo" })).toHaveTextContent("Ninguna señal preocupa")
+    expect(screen.queryByRole("region", { name: "También piden atención" })).toBeNull()
   })
 
   it("shows a long intermediary name as wrapping provenance below the client", async () => {
