@@ -79,7 +79,7 @@ describe("ClientsPage recovery states", () => {
     vi.clearAllMocks()
     api.clients.mockResolvedValue({ items: [], total: 0, page: 1, page_size: 25 })
     api.health.mockResolvedValue([])
-    api.searchPanel.mockResolvedValue({ days: 28, total: null, items: [] })
+    api.searchPanel.mockResolvedValue({ days: 28, items: [] })
     api.onboard.mockResolvedValue({ status: "confirmed", client_id: 18, contact_ids: [], project_id: null, replayed: false, undo_state: "available", change_log_id: 1 })
     api.recoverOnboarding.mockResolvedValue({ status: "not_committed", client_id: null, contact_ids: [], project_id: null, replayed: false, undo_state: "unavailable", change_log_id: null })
     auth.user = { id: 7 }

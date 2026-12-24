@@ -1006,7 +1006,7 @@ export const clientStatusApi = {
     api.get<ClientStatusRow>(`/clients/${clientId}/status`).then((r) => r.data),
   portfolio: (cohort: ClientCohort = "external") =>
     api.get<ClientStatusRow[]>("/clients/portfolio", { params: { cohort } }).then((r) => r.data),
-  /** Tráfico de Google de cada cliente activo y la suma de sus webs (panel de clientes). */
+  /** Tráfico de Google de cada cliente activo (panel de clientes). */
   searchPanel: (cohort: ClientCohort, days: ClientPanelDays) =>
     api.get<ClientSearchPanel>("/clients/search-panel", { params: { cohort, days } }).then((r) => r.data),
 }

@@ -1,11 +1,11 @@
-"""Panel de clientes: tráfico de cada cliente y la suma de la cartera, contra Postgres real."""
+"""Panel de clientes: tráfico de cada cliente, contra Postgres real."""
 from datetime import UTC, date, datetime, timedelta
 from uuid import uuid4
 
 import pytest
 
 from backend.db.models import Client, ClientStatus, GscDaily, GscSiteSync
-from backend.services.client_panel import _covers, search_panel as _search_panel
+from backend.services.client_panel import search_panel as _search_panel
 from backend.services.client_status import Viewer, portfolio
 
 LAST = date(2026, 12, 21)
@@ -79,51 +79,18 @@ async def test_period_changes_the_window(db_session):
     assert (quarter["clicks"], quarter["clicks_previous"], len(quarter["clicks_series"])) == (15, 2, 90)
 
 
-async def test_total_aligns_dates_counts_shared_sites_once_and_skips_stale_ones(db_session):
-    # La primera llega un día más lejos: la suma acaba el día que tienen todas.
-    ahead = await _site(db_session, {0: (1000, 1000, 1.0), 1: (10, 100, 1.0), 29: (20, 100, 1.0)})
-    behind = await _site(db_session, {0: (5, 100, 3.0), 28: (5, 100, 3.0)}, last=LAST - timedelta(days=1))
-    stale = await _site(db_session, {0: (400, 400, 1.0)}, last=LAST - timedelta(days=30))
+async def test_a_site_far_behind_the_others_is_stale(db_session):
+    ahead = await _site(db_session, {0: (10, 100, 1.0)})
+    behind = await _site(db_session, {0: (5, 100, 3.0)}, last=LAST - timedelta(days=1))
+    stale = await _site(db_session, {0: (400, 400, 1.0)}, last=LAST - timedelta(days=8))
     clients = [await _client(db_session, name, gsc_url=site)
                for name, site in (("A", ahead), ("A bis", ahead), ("B", behind), ("Parada", stale))]
 
     panel = await search_panel(db_session, clients)
 
-    assert [i["stale"] for i in panel["items"]] == [False, False, False, True]
-    assert panel["items"][3]["search"]["clicks"] == 400
-    total = panel["total"]
-    assert (total["sites"], total["as_of"]) == (2, "2026-12-20")
-    assert (total["clicks"], total["clicks_previous"], total["clicks_series"][-1]) == (15, 25, 15)
-    assert total["position"] == 2.0
-
-
-async def test_overlapping_properties_of_one_site_count_once(db_session):
-    host = f"{uuid4().hex[:12]}.es"
-    clients = []
-    for name, site, clicks in (("Dominio", f"sc-domain:{host}", 100), ("Blog", f"https://blog.{host}/", 30),
-                               ("Carpeta", f"https://www.{host}/tienda/", 20)):
-        db_session.add(GscSiteSync(site_url=site, backfilled_at=datetime.now(UTC), last_data_date=LAST))
-        db_session.add(GscDaily(site_url=site, date=LAST, clicks=clicks, impressions=clicks, position=1.0))
-        clients.append(await _client(db_session, name, gsc_url=site))
-    await db_session.flush()
-
-    panel = await search_panel(db_session, clients)
-    assert (panel["total"]["clicks"], panel["total"]["sites"]) == (100, 1)
-    # Cada tarjeta conserva lo suyo; sin la propiedad ancha, las otras dos sí suman.
-    assert [i["search"]["clicks"] for i in panel["items"]] == [100, 30, 20]
-    assert (await search_panel(db_session, clients[1:]))["total"]["clicks"] == 50
-
-
-@pytest.mark.parametrize(("wide", "narrow", "expected"), [
-    ("sc-domain:acme.es", "https://acme.es/", True),
-    ("sc-domain:acme.es", "sc-domain:blog.acme.es", True),
-    ("sc-domain:acme.es", "https://noacme.es/", False),
-    ("https://acme.es/", "https://acme.es/tienda/", True),
-    ("https://acme.es/tienda/", "https://acme.es/", False),
-    ("https://acme.es/", "https://acme.es/", False),
-])
-def test_covers(wide, narrow, expected):
-    assert _covers(wide, narrow) is expected
+    # Cada cliente con lo suyo, sin una suma de webs distintas.
+    assert set(panel) == {"days", "items"}
+    assert [(i["search"]["clicks"], i["stale"]) for i in panel["items"]] == [(10, False), (10, False), (5, False), (400, True)]
 
 
 async def test_an_old_drop_never_sets_the_priority(db_session):
@@ -136,7 +103,7 @@ async def test_an_old_drop_never_sets_the_priority(db_session):
     assert (row["status"], row["reasons"], row["seo"]["stale"]) == ("watch", ["Sin datos nuevos de Google desde el 21/11/2026"], True)
     # Aunque sea la única web (nada más reciente con que compararla).
     panel = await search_panel(db_session, [client])
-    assert panel["items"][0]["stale"] is True and panel["total"]["stale"] is True
+    assert panel["items"][0]["stale"] is True
 
     fresh = (await portfolio(db_session, [client], viewer, today=old + timedelta(days=10)))[0]
     assert (fresh["status"], fresh["seo"]["stale"]) == ("act", False)
@@ -148,7 +115,6 @@ async def test_without_property_or_not_imported_yet(db_session):
 
     panel = await search_panel(db_session, clients)
 
-    assert panel["total"] is None
     assert [(i["site_url"], i["search"]) for i in panel["items"]] == [(None, None), (pending, None)]
 
 
@@ -181,4 +147,4 @@ async def test_endpoint_scope_period_and_permission(admin_client, make_member_cl
 
 @pytest.mark.parametrize("days", [7, 28, 90])
 async def test_empty_portfolio(db_session, days):
-    assert await search_panel(db_session, [], days=days) == {"days": days, "total": None, "items": []}
+    assert await search_panel(db_session, [], days=days) == {"days": days, "items": []}

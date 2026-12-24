@@ -252,7 +252,7 @@ export interface ClientStatusRow {
 
 export type ClientCohort = "all" | "external" | "internal"
 
-/** Tráfico de Google de una web (o de la suma) en el periodo del panel de clientes. */
+/** Tráfico de Google de una web en el periodo del panel de clientes. */
 export interface ClientSearchFigures {
   start: string
   /** Último día con datos: el final de la ventana. */
@@ -279,7 +279,7 @@ export interface ClientSearchItem {
   client_id: number
   site_url: string | null
   website: string | null
-  /** Datos parados: ni filtra ni ordena por tendencia y, si va por detrás de las demás, no suma. */
+  /** Datos parados: ni filtra ni ordena por tendencia. */
   stale: boolean
   /** null con `site_url` = aún sin importar. */
   search: ClientSearchFigures | null
@@ -289,7 +289,6 @@ export type ClientPanelDays = 7 | 28 | 90
 
 export interface ClientSearchPanel {
   days: ClientPanelDays
-  total: (ClientSearchFigures & { sites: number; stale: boolean }) | null
   items: ClientSearchItem[]
 }
 
