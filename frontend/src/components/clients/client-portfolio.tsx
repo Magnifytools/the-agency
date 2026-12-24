@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
 import { toast } from "sonner"
@@ -70,7 +70,7 @@ export function ClientPortfolio({ cohort }: { cohort: ClientCohort }) {
   const panel = searchQuery.data
   const found = searchRows(panelRows(statuses, panel?.items), text)
   const counts = trendCounts(found)
-  const rows = sortRows(trend === "all" ? found : found.filter((row) => trendGroup(row.item?.search) === trend), sort)
+  const rows = sortRows(trend === "all" ? found : found.filter((row) => trendGroup(row.item) === trend), sort)
   const pinned = rows.filter((row) => pins.includes(row.status.client_id))
   const rest = rows.filter((row) => !pins.includes(row.status.client_id))
   // Las cifras en pantalla pueden ser aún las del periodo anterior: el texto dice el suyo.
@@ -145,22 +145,54 @@ export function ClientPortfolio({ cohort }: { cohort: ClientCohort }) {
   )
 }
 
-/** Clientes fijados por esta persona: se ven al momento y se guardan en sus preferencias. */
+/**
+ * Clientes fijados por esta persona: se ven al momento y se guardan en sus preferencias.
+ * Los guardados van de uno en uno y siempre con la última selección: dos clics seguidos
+ * no pueden dejar guardada la lista vieja ni deshacer un cambio posterior.
+ */
 function usePinnedClients() {
   const { user, refreshUser } = useAuth()
   const saved = user?.preferences?.clients_pinned
   const [local, setLocal] = useState<number[] | null>(null)
   const pins = local ?? saved ?? []
+  const latestUser = useRef(user)
+  useEffect(() => { latestUser.current = user }, [user])
+  // La última selección, también entre dos clics que caben en el mismo pintado.
+  const selected = useRef<number[] | null>(null)
+  const pending = useRef<number[] | null>(null)
+  const confirmed = useRef<number[] | null>(null)
+  const saving = useRef(false)
+
+  const save = async () => {
+    if (saving.current) return
+    saving.current = true
+    while (pending.current && latestUser.current) {
+      const next = pending.current
+      const owner = latestUser.current
+      pending.current = null
+      try {
+        await usersApi.update(owner.id, { preferences: { ...(owner.preferences ?? {}), clients_pinned: next } })
+        confirmed.current = next
+        await refreshUser().catch(() => undefined)
+      } catch {
+        // Si ya hay otra selección esperando, manda esa: no se vuelve atrás.
+        if (!pending.current) {
+          selected.current = confirmed.current
+          setLocal(confirmed.current)
+          toast.error("No se pudo guardar el cliente fijado.")
+        }
+      }
+    }
+    saving.current = false
+  }
   const toggle = (clientId: number) => {
     if (!user) return
-    const next = togglePin(pins, clientId)
+    confirmed.current ??= saved ?? []
+    const next = togglePin(selected.current ?? pins, clientId)
+    selected.current = next
+    pending.current = next
     setLocal(next)
-    usersApi.update(user.id, { preferences: { ...(user.preferences ?? {}), clients_pinned: next } })
-      .then(() => refreshUser())
-      .catch(() => {
-        setLocal(pins)
-        toast.error("No se pudo guardar el cliente fijado.")
-      })
+    void save()
   }
   return { pins, toggle }
 }
@@ -189,7 +221,7 @@ function PanelTable({ rows }: { rows: PanelRow[] }) {
                 <TableCell><Link to={`/clients/${status.client_id}`} className="font-medium text-brand hover:underline">{status.client_name}</Link></TableCell>
                 <TableCell className="min-w-56 space-y-1"><ClientStatusBadge status={status.status} /><ClientStatusReasons row={status} limit={3} /></TableCell>
                 {search ? <>
-                  <TableCell className="space-y-1"><p className="mono">{formatInt(search.clicks)}</p><DeltaBadge value={search.clicks_change_pct} suffix=" %" digits={1} /> <TrendBadge search={search} /></TableCell>
+                  <TableCell className="space-y-1"><p className="mono">{formatInt(search.clicks)}</p><DeltaBadge value={search.clicks_change_pct} suffix=" %" digits={1} /> <TrendBadge item={item} /></TableCell>
                   <TableCell className="space-y-1"><p className="mono">{formatInt(search.impressions)}</p><DeltaBadge value={search.impressions_change_pct} suffix=" %" digits={0} /></TableCell>
                   <TableCell className="space-y-1"><p className="mono whitespace-nowrap">{formatShare(search.ctr)}</p><DeltaBadge value={search.ctr_change} suffix="" digits={2} /></TableCell>
                   <TableCell className="space-y-1"><p className="mono">{formatPosition(search.position)}</p><DeltaBadge value={search.position_change} invert suffix="" digits={1} /></TableCell>

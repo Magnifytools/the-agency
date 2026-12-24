@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { render, screen, waitFor, within } from "@testing-library/react"
+import { act, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter, useLocation } from "react-router-dom"
 import { beforeEach, expect, it, vi } from "vitest"
@@ -42,7 +42,7 @@ beforeEach(() => {
     row(2, "Sube"), row(3, "Cae"), row(4, "Sin web"),
   ])
   api.searchPanel.mockResolvedValue({
-    days: 28, total: { ...figures(9600, -18.3, "down"), sites: 3 },
+    days: 28, total: { ...figures(9600, -18.3, "down"), sites: 3, stale: false },
     items: [item(1, figures(300, 1, "stable")), item(2, figures(2120, 14.2, "up")), item(3, figures(500, -50, "drop_alert")), item(4, null, null)],
   })
 })
@@ -58,6 +58,8 @@ it("una tarjeta por cliente: caídas primero, sin Search Console al final, con s
   expect(falling).toHaveTextContent("Mejor que el periodo anterior en 5 de 28 días")
   expect(within(falling).getByRole("link", { name: "Cronograma" })).toHaveAttribute("href", "/clients/3?tab=control_seo&vista=cronograma")
   expect(screen.getByRole("article", { name: "Urgente" })).toHaveTextContent("3 tareas vencidas · 12,5 h este mes")
+  expect(within(screen.getByRole("article", { name: "Urgente" })).getByRole("link", { name: "Tareas" })).toHaveAttribute("href", "/clients/1?tab=tareas")
+  expect(within(falling).queryByRole("link", { name: "Tareas" })).toBeNull() // sin lectura de tareas
   const empty = screen.getByRole("article", { name: "Sin web" })
   expect(empty).toHaveTextContent("Sin Search Console")
   expect(within(empty).queryByRole("link", { name: "Control SEO" })).toBeNull()
@@ -103,4 +105,57 @@ it("si falla el tráfico, el estado y el trabajo se siguen viendo", async () => 
   expect(await screen.findByRole("alert")).toHaveTextContent("No se pudo cargar el tráfico de Google")
   expect(screen.getByRole("article", { name: "Sin web" })).toHaveTextContent("Sin cifras de Google por ahora")
   expect(screen.getByRole("article", { name: "Urgente" })).toHaveTextContent("3 tareas vencidas")
+})
+
+it("dos clics seguidos se guardan de uno en uno y queda la última selección", async () => {
+  let release = () => {}
+  api.update.mockImplementationOnce(() => new Promise((resolve) => { release = () => resolve({}) }))
+  show()
+  await screen.findByRole("region", { name: "Todas las webs" })
+  await userEvent.click(screen.getByRole("button", { name: "Fijar arriba: Sube" }))
+  await userEvent.click(screen.getByRole("button", { name: "Fijar arriba: Cae" }))
+  await userEvent.click(screen.getByRole("button", { name: "Quitar de fijados: Sube" }))
+  expect(api.update).toHaveBeenCalledTimes(1)
+  release()
+  await waitFor(() => expect(api.update).toHaveBeenCalledTimes(2))
+  expect(api.update).toHaveBeenLastCalledWith(7, { preferences: { news_seen: "x", clients_pinned: [3] } })
+})
+
+it("varios clics en el mismo instante no pierden ninguno", async () => {
+  show()
+  await screen.findByRole("region", { name: "Todas las webs" })
+  const buttons = ["Sube", "Cae", "Urgente"].map((name) => screen.getByRole("button", { name: `Fijar arriba: ${name}` }))
+  act(() => buttons.forEach((button) => button.click()))
+  await waitFor(() => expect(api.update).toHaveBeenLastCalledWith(7, { preferences: { news_seen: "x", clients_pinned: [2, 3, 1] } }))
+})
+
+it("un fallo viejo no deshace un cambio posterior", async () => {
+  let fail = () => {}
+  api.update.mockImplementationOnce(() => new Promise((_, reject) => { fail = () => reject(new Error("offline")) }))
+  show()
+  await screen.findByRole("region", { name: "Todas las webs" })
+  await userEvent.click(screen.getByRole("button", { name: "Fijar arriba: Sube" }))
+  await userEvent.click(screen.getByRole("button", { name: "Fijar arriba: Cae" }))
+  fail()
+  await waitFor(() => expect(api.update).toHaveBeenLastCalledWith(7, { preferences: { news_seen: "x", clients_pinned: [2, 3] } }))
+  expect(within(screen.getByRole("region", { name: "Fijados" })).getAllByRole("article")).toHaveLength(2)
+  expect(toast.error).not.toHaveBeenCalled()
+})
+
+it("una web con datos parados lo dice, no cuenta como bajada y no encabeza las caídas", async () => {
+  api.portfolio.mockResolvedValue([
+    row(3, "Parada", { status: "watch", reasons: ["Sin datos nuevos de Google desde el 21/11/2026"], seo: { source: "search_console", clicks: 5, clicks_previous: 900, change_pct: -99, trend: "drop_alert", as_of: "2026-11-21", stale: true } }),
+    row(2, "Viva"),
+  ])
+  api.searchPanel.mockResolvedValue({ days: 28, total: null, items: [
+    { ...item(3, { ...figures(5, -99, "drop_alert"), as_of: "2026-11-21" }), stale: true }, item(2, figures(50, -1, "stable")),
+  ] })
+  show()
+  const stopped = await screen.findByRole("article", { name: "Parada" })
+  await waitFor(() => expect(cards()).toEqual(["Viva", "Parada"]))
+  expect(stopped).toHaveTextContent("Datos parados")
+  expect(stopped).toHaveTextContent("Sin datos nuevos desde el 21 nov")
+  expect(stopped).not.toHaveTextContent("Caída")
+  expect(screen.getByRole("button", { name: /^Bajan 0/ })).toBeInTheDocument()
+  expect(screen.getByRole("region", { name: "Necesitan atención" })).toHaveTextContent("Google: datos hasta el 21 nov")
 })

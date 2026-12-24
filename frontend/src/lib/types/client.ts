@@ -200,6 +200,8 @@ export interface ClientStatusRow {
     change_pct: number | null
     trend: "up" | "stable" | "down" | "drop_alert" | null
     as_of: string | null
+    /** Importación parada: su tendencia es de otra fecha y no decide el estado. */
+    stale?: boolean
   } | null
   /** Una señal por cadencia encendida (mensual primero); vacía sin política. */
   digests: ClientDigestSignal[]
@@ -255,7 +257,7 @@ export interface ClientSearchItem {
   client_id: number
   site_url: string | null
   website: string | null
-  /** Sus datos van más de una semana por detrás: no entra en la suma. */
+  /** Datos parados: ni filtra ni ordena por tendencia y, si va por detrás de las demás, no suma. */
   stale: boolean
   /** null con `site_url` = aún sin importar. */
   search: ClientSearchFigures | null
@@ -265,7 +267,7 @@ export type ClientPanelDays = 7 | 28 | 90
 
 export interface ClientSearchPanel {
   days: ClientPanelDays
-  total: (ClientSearchFigures & { sites: number }) | null
+  total: (ClientSearchFigures & { sites: number; stale: boolean }) | null
   items: ClientSearchItem[]
 }
 

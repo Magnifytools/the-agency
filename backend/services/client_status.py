@@ -48,7 +48,7 @@ from backend.services.digest_periods import enabled_cadences, period_cadence_sql
 from backend.services.gsc_service import normalize_site_url
 from backend.services.incident_report_conditions import delivery_is_confirmed
 from backend.services.recurring_fee import active_monthly_fees
-from backend.services.seo_traffic import traffic_by_site
+from backend.services.seo_traffic import is_outdated, traffic_by_site
 from backend.services.temporal import business_today, civil_day_utc_bounds
 from backend.services.time_entry_dates import time_entry_civil_period
 from backend.services import ga4_service
@@ -338,9 +338,12 @@ async def portfolio(
         if site and site in gsc:
             g = gsc[site]
             seo = {"source": "search_console", "clicks": g["clicks"], "clicks_previous": g["previous"],
-                   "change_pct": g["change_pct"], "trend": g["trend"], "as_of": g["as_of"].isoformat()}
+                   "change_pct": g["change_pct"], "trend": g["trend"], "as_of": g["as_of"].isoformat(), "stale": is_outdated(g["as_of"], today)}
         row["seo"] = seo
-        if seo and seo["trend"]:
+        if seo and seo["stale"]:
+            # Con la importación parada no se sabe si cae: se avisa de eso, no de una caída vieja.
+            signals.add("watch", f"Sin datos nuevos de Google desde el {g['as_of']:%d/%m/%Y}")
+        elif seo and seo["trend"]:
             change = seo["change_pct"]
             if seo["trend"] == "drop_alert":
                 signals.add("act", f"El tráfico de Google cae un {abs(change):.0f} % en 28 días")

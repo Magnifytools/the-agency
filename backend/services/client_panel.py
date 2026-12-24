@@ -14,13 +14,15 @@ from __future__ import annotations
 from collections import defaultdict
 from datetime import date, timedelta
 from typing import Iterable
+from urllib.parse import urlsplit
 
 from sqlalchemy import and_, select
 
 from backend.db.models import Client, GscDaily, GscSiteSync
 from backend.services.gsc_service import normalize_site_url
 from backend.services.seo_control import SeoWindow, seo_window
-from backend.services.seo_traffic import seo_traffic
+from backend.services.seo_traffic import is_outdated, seo_traffic
+from backend.services.temporal import business_today
 
 PERIOD_DAYS = (7, 28, 90)
 # Una web cuyo último dato es más viejo que esto frente a la más reciente está
@@ -67,6 +69,22 @@ def _figures(daily: dict[date, Day], window: SeoWindow) -> dict:
     }
 
 
+def _covers(wide: str, narrow: str) -> bool:
+    """¿Los clics de ``narrow`` ya están dentro de los de ``wide``?
+
+    Una propiedad de dominio incluye sus subdominios y todas sus URLs; una de
+    prefijo, las que empiezan por ella.
+    """
+    if wide == narrow:
+        return False
+    if not wide.startswith("sc-domain:"):
+        return narrow.startswith(wide)
+    domain = wide.removeprefix("sc-domain:").lower()
+    host = (narrow.removeprefix("sc-domain:") if narrow.startswith("sc-domain:")
+            else urlsplit(narrow).hostname or "").lower()
+    return host == domain or host.endswith(f".{domain}")
+
+
 async def _load(db, sites: set[str], days: int) -> tuple[dict[str, date], dict[str, dict[date, Day]]]:
     """Último día con datos y totales diarios de cada propiedad ya importada."""
     if not sites:
@@ -95,8 +113,9 @@ async def _load(db, sites: set[str], days: int) -> tuple[dict[str, date], dict[s
     return ends, daily
 
 
-async def search_panel(db, clients: Iterable[Client], *, days: int = 28) -> dict:
+async def search_panel(db, clients: Iterable[Client], *, days: int = 28, today: date | None = None) -> dict:
     """Tráfico de cada cliente y la suma de sus webs en los últimos ``days`` días."""
+    today = today or business_today()
     clients = list(clients)
     sites = {c.id: normalize_site_url(c.gsc_url) for c in clients}
     ends, daily = await _load(db, {s for s in sites.values() if s}, days)
@@ -112,18 +131,21 @@ async def search_panel(db, clients: Iterable[Client], *, days: int = 28) -> dict
             "client_id": client.id,
             "site_url": site,
             "website": client.website,
-            "stale": bool(end) and site not in fresh,
+            "stale": bool(end) and (site not in fresh or is_outdated(end, today)),
             # None con propiedad = aún sin importar; sin propiedad, no hay nada que enseñar.
             "search": _figures(daily[site], seo_window(end, days)) if end else None,
         })
 
     total = None
     if fresh:
-        # Una web compartida por dos clientes suma una vez, y todas acaban el mismo día.
+        # Cada clic suma una vez: ni la web que comparten dos clientes ni la propiedad
+        # que ya está dentro de otra (dominio y subcarpeta). Todas acaban el mismo día.
+        summable = {site for site in fresh if not any(_covers(other, site) for other in fresh)}
+        end = min(ends[site] for site in summable)
         summed: dict[date, Day] = {}
-        for site in fresh:
+        for site in summable:
             for day, row in daily[site].items():
                 base = summed.get(day, _NO_DATA)
                 summed[day] = (base[0] + row[0], base[1] + row[1], base[2] + row[2])
-        total = {**_figures(summed, seo_window(min(ends[s] for s in fresh), days)), "sites": len(fresh)}
+        total = {**_figures(summed, seo_window(end, days)), "sites": len(summable), "stale": is_outdated(end, today)}
     return {"days": days, "total": total, "items": items}

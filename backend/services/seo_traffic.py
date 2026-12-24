@@ -25,6 +25,9 @@ SeoTrend = Literal["up", "stable", "down", "drop_alert"]
 
 # ±5 %: estable.
 STABLE_BAND_PCT = 5.0
+# Google publica con 2-3 días de retraso. Más allá de esto la importación está
+# parada: su «caída» es de otra fecha y no dice cómo va el cliente hoy.
+OUTDATED_AFTER_DAYS = 10
 
 # Desfases de la ventana compartida, sacados del propio `seo_window` para que
 # la versión SQL no pueda separarse de la de Python.
@@ -49,6 +52,10 @@ def _change(current: int, previous: int) -> float | None:
     if previous <= 0:
         return None
     return round((current - previous) / previous * 100, 1)
+
+
+def is_outdated(as_of: date, today: date) -> bool:
+    return (today - as_of).days > OUTDATED_AFTER_DAYS
 
 
 def _min_previous_clicks() -> int:

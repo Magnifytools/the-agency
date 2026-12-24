@@ -6,7 +6,7 @@ import { ClientStatusBadge } from "@/components/clients/client-status"
 import { DeltaBadge } from "@/components/clients/delta-badge"
 import { clientHue, initials, linePoints, panelDomain, type PanelRow } from "@/lib/client-panel"
 import { formatInt, formatPosition, formatShare, formatShortDay } from "@/lib/seo-control"
-import type { ClientPanelDays, ClientSearchFigures, ClientStatusRow } from "@/lib/types"
+import type { ClientPanelDays, ClientSearchFigures, ClientSearchItem, ClientStatusRow } from "@/lib/types"
 
 const TREND = {
   up: { label: "Sube", variant: "success" },
@@ -15,7 +15,9 @@ const TREND = {
   drop_alert: { label: "Caída", variant: "destructive" },
 } as const
 
-export function TrendBadge({ search }: { search: ClientSearchFigures | null | undefined }) {
+export function TrendBadge({ item }: { item: ClientSearchItem | null }) {
+  const search = item?.search
+  if (item?.stale) return <Badge variant="warning" title="La importación de Search Console está parada: la tendencia es de otra fecha">Datos parados</Badge>
   if (!search?.trend) return null
   const { label, variant } = TREND[search.trend]
   return <Badge variant={variant} title="Clics frente al periodo anterior; hasta un 5 % arriba o abajo es estable">{label}</Badge>
@@ -83,7 +85,7 @@ export function ClientCard({ row, days, pinned, onTogglePin, searchReady }: {
           <h3 className="truncate text-sm font-semibold"><Link to={base} title={status.client_name} className="hover:underline">{status.client_name}</Link></h3>
           {domain && <p className="truncate text-xs text-muted-foreground" title={domain}>{domain}</p>}
         </div>
-        <TrendBadge search={search} />
+        <TrendBadge item={item} />
         <Button type="button" variant="ghost" size="sm" className="-mr-2 -mt-1 px-2" aria-pressed={pinned} onClick={onTogglePin}
           aria-label={`${pinned ? "Quitar de fijados" : "Fijar arriba"}: ${status.client_name}`} title={pinned ? "Quitar de fijados" : "Fijar arriba (sólo para ti)"}>
           {pinned ? <PinOff className="h-4 w-4 text-brand" /> : <Pin className="h-4 w-4 text-muted-foreground" />}
@@ -134,6 +136,7 @@ export function ClientCard({ row, days, pinned, onTogglePin, searchReady }: {
         </p>
         <nav aria-label={`Ir a ${status.client_name}`} className="flex flex-wrap gap-x-3 gap-y-1 text-brand">
           <Link to={base} className="hover:underline">Ficha</Link>
+          {status.tasks && <Link to={`${base}?tab=tareas`} className="hover:underline">Tareas</Link>}
           <Link to={`${base}?tab=metricas`} className="hover:underline">Métricas</Link>
           {item?.site_url && <Link to={`${base}?tab=control_seo`} className="hover:underline">Control SEO</Link>}
           {item?.site_url && <Link to={`${base}?tab=control_seo&vista=cronograma`} className="hover:underline">Cronograma</Link>}

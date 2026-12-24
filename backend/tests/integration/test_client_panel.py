@@ -5,10 +5,15 @@ from uuid import uuid4
 import pytest
 
 from backend.db.models import Client, ClientStatus, GscDaily, GscSiteSync
-from backend.services.client_panel import search_panel
+from backend.services.client_panel import _covers, search_panel as _search_panel
 from backend.services.client_status import Viewer, portfolio
 
 LAST = date(2026, 12, 21)
+TODAY = date(2026, 12, 24)
+
+
+async def search_panel(db, clients, **kw):
+    return await _search_panel(db, clients, **{"today": TODAY, **kw})
 
 
 async def _client(db, name="Cliente", **fields):
@@ -56,7 +61,7 @@ async def test_same_figure_as_the_client_status(db_session):
     client = await _client(db_session, gsc_url=site)
     viewer = Viewer(is_admin=True, tasks=False, digests=False, timesheet=False)
 
-    status = (await portfolio(db_session, [client], viewer))[0]["seo"]
+    status = (await portfolio(db_session, [client], viewer, today=TODAY))[0]["seo"]
     search = (await search_panel(db_session, [client]))["items"][0]["search"]
 
     assert (search["clicks"], search["clicks_previous"], search["clicks_change_pct"], search["trend"], search["as_of"]) == (
@@ -92,6 +97,51 @@ async def test_total_aligns_dates_counts_shared_sites_once_and_skips_stale_ones(
     assert total["position"] == 2.0
 
 
+async def test_overlapping_properties_of_one_site_count_once(db_session):
+    host = f"{uuid4().hex[:12]}.es"
+    clients = []
+    for name, site, clicks in (("Dominio", f"sc-domain:{host}", 100), ("Blog", f"https://blog.{host}/", 30),
+                               ("Carpeta", f"https://www.{host}/tienda/", 20)):
+        db_session.add(GscSiteSync(site_url=site, backfilled_at=datetime.now(UTC), last_data_date=LAST))
+        db_session.add(GscDaily(site_url=site, date=LAST, clicks=clicks, impressions=clicks, position=1.0))
+        clients.append(await _client(db_session, name, gsc_url=site))
+    await db_session.flush()
+
+    panel = await search_panel(db_session, clients)
+    assert (panel["total"]["clicks"], panel["total"]["sites"]) == (100, 1)
+    # Cada tarjeta conserva lo suyo; sin la propiedad ancha, las otras dos sí suman.
+    assert [i["search"]["clicks"] for i in panel["items"]] == [100, 30, 20]
+    assert (await search_panel(db_session, clients[1:]))["total"]["clicks"] == 50
+
+
+@pytest.mark.parametrize(("wide", "narrow", "expected"), [
+    ("sc-domain:acme.es", "https://acme.es/", True),
+    ("sc-domain:acme.es", "sc-domain:blog.acme.es", True),
+    ("sc-domain:acme.es", "https://noacme.es/", False),
+    ("https://acme.es/", "https://acme.es/tienda/", True),
+    ("https://acme.es/tienda/", "https://acme.es/", False),
+    ("https://acme.es/", "https://acme.es/", False),
+])
+def test_covers(wide, narrow, expected):
+    assert _covers(wide, narrow) is expected
+
+
+async def test_an_old_drop_never_sets_the_priority(db_session):
+    """Importación parada: se avisa de los datos viejos, no de una caída que ya pasó."""
+    old = LAST - timedelta(days=30)
+    client = await _client(db_session, gsc_url=await _site(db_session, {0: (10, 100, 1.0), 28: (500, 900, 1.0)}, last=old))
+    viewer = Viewer(is_admin=True, tasks=False, digests=False, timesheet=False)
+
+    row = (await portfolio(db_session, [client], viewer, today=TODAY))[0]
+    assert (row["status"], row["reasons"], row["seo"]["stale"]) == ("watch", ["Sin datos nuevos de Google desde el 21/11/2026"], True)
+    # Aunque sea la única web (nada más reciente con que compararla).
+    panel = await search_panel(db_session, [client])
+    assert panel["items"][0]["stale"] is True and panel["total"]["stale"] is True
+
+    fresh = (await portfolio(db_session, [client], viewer, today=old + timedelta(days=10)))[0]
+    assert (fresh["status"], fresh["seo"]["stale"]) == ("act", False)
+
+
 async def test_without_property_or_not_imported_yet(db_session):
     pending = await _site(db_session, {0: (5, 5, 1.0)}, backfilled=False)
     clients = [await _client(db_session, "Sin web"), await _client(db_session, "Importando", gsc_url=pending)]
@@ -118,6 +168,12 @@ async def test_endpoint_scope_period_and_permission(admin_client, make_member_cl
     assert body["days"] == 7 and [i["client_id"] for i in body["items"]] == [shown.id]
     assert len((await admin_client.get("/api/clients/search-panel", params={"cohort": "all"})).json()["items"]) == 2
     assert (await admin_client.get("/api/clients/search-panel", params={"days": 30})).status_code == 422
+
+    # Con sólo lectura de clientes: el tráfico sí; tareas, resúmenes, horas y web, no.
+    reader = await make_member_client([("clients", True, False)])
+    assert (await reader.get("/api/clients/search-panel", params={"days": 7})).json() == body
+    row = (await reader.get("/api/clients/portfolio")).json()[0]
+    assert [row[k] for k in ("tasks", "digest", "month", "uptime", "web_changes")] == [None] * 5 and row["digests"] == []
 
     outsider = await make_member_client([("tasks", True, False)])
     assert (await outsider.get("/api/clients/search-panel")).status_code == 403

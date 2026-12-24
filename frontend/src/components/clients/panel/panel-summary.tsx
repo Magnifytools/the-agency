@@ -49,7 +49,8 @@ export function PanelTotal({ total }: { total: NonNullable<ClientSearchPanel["to
           </AreaChart>
         </ResponsiveContainer>
       </div>
-      <p className="text-xs text-muted-foreground">Search Console, del {formatShortDay(total.start)} al {formatShortDay(total.as_of)} (último día que tienen todas) frente al periodo anterior.</p>
+      <p className="text-xs text-muted-foreground">Search Console, del {formatShortDay(total.start)} al {formatShortDay(total.as_of)} (último día que tienen todas) frente al periodo anterior.
+        {total.stale && <span className="text-amber-600 dark:text-amber-400"> La importación está parada: estas cifras no son de ahora.</span>}</p>
     </section>
   )
 }
@@ -79,6 +80,7 @@ export function NeedsAttention({ rows }: { rows: ClientStatusRow[] }) {
                 <ClientStatusBadge status={row.status} />
               </span>
               <span className="block text-sm font-medium">{row.reasons[0]}</span>
+              <span className="block text-xs text-muted-foreground">{row.seo?.as_of ? `Google: datos hasta el ${formatShortDay(row.seo.as_of)}` : "Sin cifras de Google"}</span>
               {row.reasons.length > 1 && <span className="block text-xs text-muted-foreground">y {row.reasons.length - 1} {row.reasons.length === 2 ? "motivo" : "motivos"} más</span>}
             </Link>
           </li>

@@ -1264,8 +1264,11 @@ admin_users, admin_settings
   `GET /api/clients/search-panel?cohort&days=7|28|90` (lectura de `clients`,
   `services/client_panel.py`): SÓLO `gsc_daily`, ventana `seo_window` por web (con 28
   días, la misma cifra que el estado), serie diaria y días mejores que el periodo
-  anterior. La suma acaba el último día que tienen todas, cuenta una vez la web que
-  comparten dos clientes y deja fuera la que va > 7 días por detrás (`stale`). El
+  anterior. La suma acaba el último día que tienen todas, cuenta cada clic una vez
+  (web que comparten dos clientes, o propiedad dentro de otra: `_covers`) y deja fuera
+  la que va > 7 días por detrás. `stale` = esa o la que lleva > 10 días sin datos
+  (`seo_traffic.OUTDATED_AFTER_DAYS`): «Datos parados», fuera del filtro y al final del
+  orden; en el estado es Vigilar («Sin datos nuevos de Google…»), nunca una caída vieja. El
   estado y sus motivos son siempre de 28 días, aunque se cambie el periodo. URL:
   `dias`, `tendencia`, `orden`, `modo`. Fijados por persona en
   `users.preferences.clients_pinned`. Front: `client-portfolio.tsx`,

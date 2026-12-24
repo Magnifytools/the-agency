@@ -1,4 +1,4 @@
-import type { ClientPanelDays, ClientSearchFigures, ClientSearchItem, ClientStatusRow } from "@/lib/types"
+import type { ClientPanelDays, ClientSearchItem, ClientStatusRow } from "@/lib/types"
 
 // Panel de clientes: junta el estado de cada cliente (cartera) con su tráfico de
 // Google y decide qué tarjetas salen y en qué orden.
@@ -47,10 +47,11 @@ export function panelRows(status: ClientStatusRow[], items: ClientSearchItem[] |
   return status.map((row) => ({ status: row, item: byClient.get(row.client_id) ?? null }))
 }
 
-/** Grupo del filtro: la caída fuerte es también una bajada. null = sin comparación. */
-export function trendGroup(search: Pick<ClientSearchFigures, "trend"> | null | undefined): Exclude<PanelTrend, "all"> | null {
-  if (!search?.trend) return null
-  return search.trend === "drop_alert" ? "down" : search.trend
+/** Grupo del filtro: la caída fuerte es también una bajada. null = sin comparación o con datos parados. */
+export function trendGroup(item: ClientSearchItem | null): Exclude<PanelTrend, "all"> | null {
+  const trend = item?.stale ? null : item?.search?.trend
+  if (!trend) return null
+  return trend === "drop_alert" ? "down" : trend
 }
 
 const plain = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
@@ -65,7 +66,7 @@ export function searchRows(rows: PanelRow[], text: string): PanelRow[] {
 export function trendCounts(rows: PanelRow[]): Record<PanelTrend, number> {
   const counts = { all: rows.length, up: 0, stable: 0, down: 0 }
   for (const row of rows) {
-    const group = trendGroup(row.item?.search)
+    const group = trendGroup(row.item)
     if (group) counts[group] += 1
   }
   return counts
@@ -73,11 +74,11 @@ export function trendCounts(rows: PanelRow[]): Record<PanelTrend, number> {
 
 const byName = (a: PanelRow, b: PanelRow) => a.status.client_name.localeCompare(b.status.client_name, "es")
 
-/** Quien no tiene la cifra va siempre al final, en cualquier sentido. */
+/** Quien no tiene la cifra, o la tiene de otra fecha, va siempre al final. */
 export function sortRows(rows: PanelRow[], sort: PanelSort): PanelRow[] {
   if (sort === "status") return rows
   if (sort === "name") return [...rows].sort(byName)
-  const value = (row: PanelRow) => (sort === "clicks" ? row.item?.search?.clicks : row.item?.search?.clicks_change_pct) ?? null
+  const value = (row: PanelRow) => row.item?.stale ? null : (sort === "clicks" ? row.item?.search?.clicks : row.item?.search?.clicks_change_pct) ?? null
   const direction = sort === "drops" ? 1 : -1
   return [...rows].sort((a, b) => {
     const [x, y] = [value(a), value(b)]
