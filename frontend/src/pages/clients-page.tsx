@@ -493,9 +493,24 @@ function ClientsPageBody() {
         </div>
       )}
 
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Vista de clientes">
-        <Button role="tab" aria-selected={view === "portfolio"} size="sm" variant={view === "portfolio" ? "default" : "outline"} onClick={() => setView("portfolio")}>Cartera</Button>
-        <Button role="tab" aria-selected={view === "list"} size="sm" variant={view === "list" ? "default" : "outline"} onClick={() => setView("list")}>Listado</Button>
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Vista de clientes">
+          <Button role="tab" aria-selected={view === "portfolio"} size="sm" variant={view === "portfolio" ? "default" : "outline"} onClick={() => setView("portfolio")}>Cartera</Button>
+          <Button role="tab" aria-selected={view === "list"} size="sm" variant={view === "list" ? "default" : "outline"} onClick={() => setView("list")}>Listado</Button>
+        </div>
+        <div className="flex flex-wrap items-center gap-2" aria-label="Población de clientes">
+          <span className="text-xs font-medium text-muted-foreground">Tipo de cliente</span>
+          {COHORTS.map((item) => (
+            <Button
+              key={item.value}
+              variant={cohort === item.value ? "secondary" : "ghost"}
+              size="sm"
+              onClick={() => { setCohort(item.value); reset(); clearClientSelection() }}
+            >
+              {item.label}
+            </Button>
+          ))}
+        </div>
       </div>
 
       {/* Tabs */}
@@ -511,19 +526,6 @@ function ClientsPageBody() {
           </Button>
         ))}
       </div>}
-      <div className="flex flex-wrap items-center gap-2" aria-label="Población de clientes">
-        <span className="text-xs font-medium text-muted-foreground">Tipo de cliente</span>
-        {COHORTS.map((item) => (
-          <Button
-            key={item.value}
-            variant={cohort === item.value ? "secondary" : "ghost"}
-            size="sm"
-            onClick={() => { setCohort(item.value); reset(); clearClientSelection() }}
-          >
-            {item.label}
-          </Button>
-        ))}
-      </div>
 
       {view === "portfolio" && <ClientPortfolio cohort={cohort} />}
 

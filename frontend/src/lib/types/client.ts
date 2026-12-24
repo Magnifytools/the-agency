@@ -228,6 +228,47 @@ export interface ClientStatusRow {
 
 export type ClientCohort = "all" | "external" | "internal"
 
+/** Tráfico de Google de una web (o de la suma) en el periodo del panel de clientes. */
+export interface ClientSearchFigures {
+  start: string
+  /** Último día con datos: el final de la ventana. */
+  as_of: string
+  clicks: number
+  clicks_previous: number
+  clicks_change_pct: number | null
+  impressions: number
+  impressions_change_pct: number | null
+  ctr: number | null
+  /** Puntos porcentuales frente al periodo anterior. */
+  ctr_change: number | null
+  position: number | null
+  /** Negativo = mejora (más arriba en Google). */
+  position_change: number | null
+  trend: "up" | "stable" | "down" | "drop_alert" | null
+  /** Días con más clics que el mismo día del periodo anterior. */
+  better_days: number
+  clicks_series: number[]
+  impressions_series: number[]
+}
+
+export interface ClientSearchItem {
+  client_id: number
+  site_url: string | null
+  website: string | null
+  /** Sus datos van más de una semana por detrás: no entra en la suma. */
+  stale: boolean
+  /** null con `site_url` = aún sin importar. */
+  search: ClientSearchFigures | null
+}
+
+export type ClientPanelDays = 7 | 28 | 90
+
+export interface ClientSearchPanel {
+  days: ClientPanelDays
+  total: (ClientSearchFigures & { sites: number }) | null
+  items: ClientSearchItem[]
+}
+
 // Client Summary
 export interface ClientSummary {
   client: Client

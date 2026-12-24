@@ -1258,6 +1258,19 @@ admin_users, admin_settings
   de esa cadencia; `digest` = la peor, por compatibilidad), tareas vencidas (≥ 3 =
   Actuar; las tareas en espera no cuentan), seguimientos con el cliente
   vencidos y consumo de la cuota del mes (sólo admin, ≥ 90 % / ≥ 110 %).
+- **Panel de clientes** (24 dic 2026, idea de Onsite): la Cartera es un panel con la
+  suma de todas las webs, «Necesitan atención» (Actuar/Vigilar) y una tarjeta por
+  cliente (o «Tabla», `modo=tabla`). El estado sale de `/portfolio`; el tráfico, de
+  `GET /api/clients/search-panel?cohort&days=7|28|90` (lectura de `clients`,
+  `services/client_panel.py`): SÓLO `gsc_daily`, ventana `seo_window` por web (con 28
+  días, la misma cifra que el estado), serie diaria y días mejores que el periodo
+  anterior. La suma acaba el último día que tienen todas, cuenta una vez la web que
+  comparten dos clientes y deja fuera la que va > 7 días por detrás (`stale`). El
+  estado y sus motivos son siempre de 28 días, aunque se cambie el periodo. URL:
+  `dias`, `tendencia`, `orden`, `modo`. Fijados por persona en
+  `users.preferences.clients_pinned`. Front: `client-portfolio.tsx`,
+  `components/clients/panel/`, `lib/client-panel.ts`. Sin favicons (pedirlos fuera
+  diría a un tercero qué clientes tenemos): iniciales con color. Grupos, sin hacer.
 - **No lee comunicaciones** (decisión de David): no añadas esa señal.
 - Cada señal se calcula sólo si quien mira puede leer su fuente; sin ninguna
   señal el estado es `no_data`, nunca un "Bien" inventado.

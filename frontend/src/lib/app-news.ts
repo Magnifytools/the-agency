@@ -22,6 +22,32 @@ export interface AppNews {
 
 export const APP_NEWS: AppNews[] = [
   {
+    id: "2026-12-panel-clientes",
+    date: "2026-12-24",
+    title: "Novedad: todos los clientes de un vistazo",
+    intro: "Clientes abre ahora con un panel: cómo va el tráfico de Google de cada uno, qué necesita atención y cómo está su trabajo, sin entrar en cada ficha.",
+    module: "clients",
+    items: [
+      {
+        title: "Una tarjeta por cliente",
+        body: "Clics, impresiones, CTR y posición con su cambio frente al periodo anterior, la línea día a día y debajo el estado, las tareas vencidas, el resumen y las horas del mes. Desde la tarjeta vas a la ficha, Métricas, Control SEO o el Cronograma.",
+      },
+      {
+        title: "Todas las webs y lo que necesita atención",
+        body: "Arriba, la suma de todas las webs en una gráfica. Debajo, los clientes en Actuar o Vigilar con su motivo.",
+      },
+      {
+        title: "Filtra, ordena y fija",
+        body: "7 días, 28 días o 3 meses; suben, estables o bajan; mayores caídas primero o el orden que quieras. La chincheta deja arriba los clientes que miras a diario, sólo para ti.",
+      },
+      {
+        title: "¿Prefieres la tabla?",
+        body: "Está en «Tabla», a la derecha. El listado para editar clientes sigue en «Listado».",
+      },
+    ],
+    link: { label: "Ver el panel", href: "/clients" },
+  },
+  {
     id: "2026-12-cronograma-seo",
     date: "2026-12-21",
     title: "Novedad: el cronograma de cada cliente en Control SEO",

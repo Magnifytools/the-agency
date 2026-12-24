@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import Date, case, cast, select, func, delete, update, or_, text
 from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import noload
 
 from backend.db.database import get_db
 from backend.db.models import (
@@ -25,6 +26,7 @@ from backend.schemas.client import ClientCreate, ClientUpdate, ClientResponse, C
 from backend.schemas.client_onboarding import ClientOnboardingCreate, ClientOnboardingResponse
 from backend.schemas.pagination import PaginatedResponse
 from backend.api.deps import require_module, require_admin
+from backend.services.client_panel import PERIOD_DAYS, search_panel
 from backend.services.client_status import Viewer, portfolio
 from backend.services.dashboard_access import (
     ensure_source_access,
@@ -309,6 +311,21 @@ async def client_portfolio(
     query = select(Client).where(Client.status == ClientStatus.active)
     clients = (await db.execute(_client_cohort(query, cohort).order_by(Client.name))).scalars().all()
     return await portfolio(db, list(clients), Viewer.of(current_user))
+
+
+@router.get("/search-panel")
+async def client_search_panel(
+    cohort: ClientCohort = Query("external"),
+    days: int = Query(28),
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_module("clients")),
+):
+    """Panel de clientes: tráfico de Google de cada cliente activo y la suma de todos."""
+    if days not in PERIOD_DAYS:
+        raise HTTPException(status_code=422, detail="El periodo es de 7, 28 o 90 días")
+    query = select(Client).options(noload("*")).where(Client.status == ClientStatus.active)
+    clients = (await db.execute(_client_cohort(query, cohort).order_by(Client.name))).scalars().all()
+    return await search_panel(db, clients, days=days)
 
 
 @router.get("/{client_id}/status")
