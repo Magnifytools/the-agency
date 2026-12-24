@@ -46,7 +46,7 @@ beforeEach(() => {
     row(2, "Sube"), row(3, "Cae"), row(4, "Sin web"),
   ])
   api.searchPanel.mockResolvedValue({
-    days: 28, total: { ...figures(9600, -18.3, "down"), sites: 3, stale: false },
+    days: 28,
     items: [item(1, figures(300, 1, "stable")), item(2, figures(2120, 14.2, "up")), item(3, figures(500, -50, "drop_alert")), item(4, null, null)],
   })
 })
@@ -71,7 +71,7 @@ it("una tarjeta por cliente con su trabajo delante y sus cifras detrás", async 
 
 it("filtra, busca y cambia de periodo, y lo guarda en la URL", async () => {
   show()
-  await screen.findByRole("region", { name: "Tráfico de Google" })
+  await screen.findByText("2120")
   await userEvent.click(screen.getByRole("button", { name: /^Con incidencias 1/ }))
   expect(cards()).toEqual(["Urgente"])
   await userEvent.click(screen.getByRole("button", { name: /^Todos 4/ }))
@@ -86,6 +86,13 @@ it("filtra, busca y cambia de periodo, y lo guarda en la URL", async () => {
   expect(screen.getByTestId("url")).toHaveTextContent("?dias=7&orden=name")
 })
 
+it("el tráfico va por cliente: no hay una suma de webs distintas", async () => {
+  show()
+  await screen.findByText("2120")
+  expect(screen.queryByRole("region", { name: "Tráfico de Google" })).toBeNull()
+  expect(within(screen.getByRole("group", { name: "Periodo del tráfico" })).getAllByRole("button")).toHaveLength(3)
+})
+
 it("en modo tabla salen las mismas filas", async () => {
   show("/clients?modo=tabla&orden=clicks")
   await screen.findByText("2120")
@@ -95,7 +102,7 @@ it("en modo tabla salen las mismas filas", async () => {
 
 it("fijar sube la tarjeta y se guarda sin pisar las demás preferencias; si falla, vuelve", async () => {
   show()
-  await screen.findByRole("region", { name: "Tráfico de Google" })
+  await screen.findByText("2120")
   await userEvent.click(screen.getByRole("button", { name: "Fijar arriba: Sube" }))
   expect(cards()[0]).toBe("Sube")
   expect(api.update).toHaveBeenCalledWith(7, { preferences: { news_seen: "x", clients_pinned: [2] } })
@@ -117,7 +124,7 @@ it("dos clics seguidos se guardan de uno en uno y queda la última selección", 
   let release = () => {}
   api.update.mockImplementationOnce(() => new Promise((resolve) => { release = () => resolve({}) }))
   show()
-  await screen.findByRole("region", { name: "Tráfico de Google" })
+  await screen.findByText("2120")
   await userEvent.click(screen.getByRole("button", { name: "Fijar arriba: Sube" }))
   await userEvent.click(screen.getByRole("button", { name: "Fijar arriba: Cae" }))
   await userEvent.click(screen.getByRole("button", { name: "Quitar de fijados: Sube" }))
@@ -129,7 +136,7 @@ it("dos clics seguidos se guardan de uno en uno y queda la última selección", 
 
 it("varios clics en el mismo instante no pierden ninguno", async () => {
   show()
-  await screen.findByRole("region", { name: "Tráfico de Google" })
+  await screen.findByText("2120")
   const buttons = ["Sube", "Cae", "Urgente"].map((name) => screen.getByRole("button", { name: `Fijar arriba: ${name}` }))
   act(() => buttons.forEach((button) => button.click()))
   await waitFor(() => expect(api.update).toHaveBeenLastCalledWith(7, { preferences: { news_seen: "x", clients_pinned: [2, 3, 1] } }))
@@ -139,7 +146,7 @@ it("un fallo viejo no deshace un cambio posterior", async () => {
   let fail = () => {}
   api.update.mockImplementationOnce(() => new Promise((_, reject) => { fail = () => reject(new Error("offline")) }))
   show()
-  await screen.findByRole("region", { name: "Tráfico de Google" })
+  await screen.findByText("2120")
   await userEvent.click(screen.getByRole("button", { name: "Fijar arriba: Sube" }))
   await userEvent.click(screen.getByRole("button", { name: "Fijar arriba: Cae" }))
   fail()
@@ -153,7 +160,7 @@ it("una web con datos parados lo dice, no cuenta como bajada y no encabeza las c
     row(3, "Parada", { status: "watch", reasons: ["Sin datos nuevos de Google desde el 21/11/2026"], seo: { source: "search_console", clicks: 5, clicks_previous: 900, change_pct: -99, trend: "drop_alert", as_of: "2026-11-21", stale: true }, next_step: step({ kind: "seo_stale", title: null, task_id: null, blocked_by: null, owner: null, owner_visible: false, date: "2026-11-21" }) }),
     row(2, "Viva"),
   ])
-  api.searchPanel.mockResolvedValue({ days: 28, total: null, items: [
+  api.searchPanel.mockResolvedValue({ days: 28, items: [
     { ...item(3, { ...figures(5, -99, "drop_alert"), as_of: "2026-11-21" }), stale: true }, item(2, figures(50, -1, "stable")),
   ] })
   show("/clients?orden=drops")

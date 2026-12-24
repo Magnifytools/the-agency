@@ -1,8 +1,8 @@
 """Panel de clientes: el tráfico de Google de toda la cartera de un vistazo.
 
 Una tarjeta por cliente (cifras, comparación con el periodo anterior y serie
-diaria) y la suma de todas las webs. Lee SÓLO los totales diarios que ya importa
-el job ``gsc`` (``gsc_daily``): ni una llamada a Google ni el detalle por
+diaria), sin sumar webs de clientes distintos. Lee SÓLO los totales diarios que ya
+importa el job ``gsc`` (``gsc_daily``): ni una llamada a Google ni el detalle por
 consulta o página.
 
 La ventana de cada web es la compartida (``seo_window``): con 28 días, la misma
@@ -14,7 +14,6 @@ from __future__ import annotations
 from collections import defaultdict
 from datetime import date, timedelta
 from typing import Iterable
-from urllib.parse import urlsplit
 
 from sqlalchemy import and_, select
 
@@ -26,7 +25,7 @@ from backend.services.temporal import business_today
 
 PERIOD_DAYS = (7, 28, 90)
 # Una web cuyo último dato es más viejo que esto frente a la más reciente está
-# parada: se enseña con su fecha, pero no entra en la suma (la haría caer).
+# parada: se enseña con su fecha, sin tendencia.
 STALE_DAYS = 7
 
 Day = tuple[int, int, float]  # clics, impresiones, posición × impresiones
@@ -69,29 +68,11 @@ def _figures(daily: dict[date, Day], window: SeoWindow) -> dict:
     }
 
 
-def _covers(wide: str, narrow: str) -> bool:
-    """¿Los clics de ``narrow`` ya están dentro de los de ``wide``?
-
-    Una propiedad de dominio incluye sus subdominios y todas sus URLs; una de
-    prefijo, las que empiezan por ella.
-    """
-    if wide == narrow:
-        return False
-    if not wide.startswith("sc-domain:"):
-        return narrow.startswith(wide)
-    domain = wide.removeprefix("sc-domain:").lower()
-    host = (narrow.removeprefix("sc-domain:") if narrow.startswith("sc-domain:")
-            else urlsplit(narrow).hostname or "").lower()
-    return host == domain or host.endswith(f".{domain}")
-
-
 async def _load(db, sites: set[str], days: int) -> tuple[dict[str, date], dict[str, dict[date, Day]]]:
     """Último día con datos y totales diarios de cada propiedad ya importada."""
     if not sites:
         return {}, {}
-    # La suma acaba, como mucho, STALE_DAYS antes que la web más reciente: hacen
-    # falta esos días de más por detrás de su ventana anterior.
-    back = 2 * days - 1 + STALE_DAYS
+    back = 2 * days - 1  # la ventana y la anterior
     rows = (await db.execute(
         select(GscSiteSync.site_url, GscSiteSync.last_data_date,
                GscDaily.date, GscDaily.clicks, GscDaily.impressions, GscDaily.position)
@@ -114,7 +95,7 @@ async def _load(db, sites: set[str], days: int) -> tuple[dict[str, date], dict[s
 
 
 async def search_panel(db, clients: Iterable[Client], *, days: int = 28, today: date | None = None) -> dict:
-    """Tráfico de cada cliente y la suma de sus webs en los últimos ``days`` días."""
+    """Tráfico de cada cliente en los últimos ``days`` días."""
     today = today or business_today()
     clients = list(clients)
     sites = {c.id: normalize_site_url(c.gsc_url) for c in clients}
@@ -136,16 +117,4 @@ async def search_panel(db, clients: Iterable[Client], *, days: int = 28, today: 
             "search": _figures(daily[site], seo_window(end, days)) if end else None,
         })
 
-    total = None
-    if fresh:
-        # Cada clic suma una vez: ni la web que comparten dos clientes ni la propiedad
-        # que ya está dentro de otra (dominio y subcarpeta). Todas acaban el mismo día.
-        summable = {site for site in fresh if not any(_covers(other, site) for other in fresh)}
-        end = min(ends[site] for site in summable)
-        summed: dict[date, Day] = {}
-        for site in summable:
-            for day, row in daily[site].items():
-                base = summed.get(day, _NO_DATA)
-                summed[day] = (base[0] + row[0], base[1] + row[1], base[2] + row[2])
-        total = {**_figures(summed, seo_window(end, days)), "sites": len(summable), "stale": is_outdated(end, today)}
-    return {"days": days, "total": total, "items": items}
+    return {"days": days, "items": items}

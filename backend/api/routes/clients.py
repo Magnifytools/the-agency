@@ -321,7 +321,7 @@ async def client_search_panel(
     db: AsyncSession = Depends(get_db),
     _: User = Depends(require_module("clients")),
 ):
-    """Panel de clientes: tráfico de Google de cada cliente activo y la suma de todos."""
+    """Panel de clientes: tráfico de Google de cada cliente activo."""
     if days not in PERIOD_DAYS:
         raise HTTPException(status_code=422, detail="El periodo es de 7, 28 o 90 días")
     query = select(Client).options(noload("*")).where(Client.status == ClientStatus.active)

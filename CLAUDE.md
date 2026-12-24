@@ -1271,15 +1271,14 @@ admin_users, admin_settings
   vencidos y consumo de la cuota del mes (sólo admin, ≥ 90 % / ≥ 110 %).
 - **Panel de clientes** (24 dic 2026, idea de Onsite): la Cartera es una portada de
   operaciones: arriba el cliente que más atención pide (motivo, siguiente paso,
-  responsable, fecha y botón) junto a la suma del tráfico; «También piden atención»
+  responsable, fecha y botón); «También piden atención»
   (el resto de Actuar/Vigilar) y una tarjeta por cliente (o «Tabla», `modo=tabla`),
   con el trabajo delante del tráfico. El estado sale de `/portfolio`; el tráfico, de
   `GET /api/clients/search-panel?cohort&days=7|28|90` (lectura de `clients`,
   `services/client_panel.py`): SÓLO `gsc_daily`, ventana `seo_window` por web (con 28
   días, la misma cifra que el estado), serie diaria y días mejores que el periodo
-  anterior. La suma acaba el último día que tienen todas, cuenta cada clic una vez
-  (web que comparten dos clientes, o propiedad dentro de otra: `_covers`) y deja fuera
-  la que va > 7 días por detrás. `stale` = esa o la que lleva > 10 días sin datos
+  anterior. SIN suma de webs de clientes distintos (decisión de David: no dice nada).
+  `stale` = la que va > 7 días por detrás de la más reciente o lleva > 10 días sin datos
   (`seo_traffic.OUTDATED_AFTER_DAYS`): «Datos parados», fuera del filtro y al final del
   orden; en el estado es Vigilar («Sin datos nuevos de Google…»), nunca una caída vieja. El
   estado y sus motivos son siempre de 28 días, aunque se cambie el periodo. URL:

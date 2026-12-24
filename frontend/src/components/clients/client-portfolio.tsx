@@ -18,14 +18,14 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ClientStatusBadge, ClientStatusReasons, DigestCell, WorkCell } from "@/components/clients/client-status"
 import { DeltaBadge } from "@/components/clients/delta-badge"
 import { ClientCard, TrendBadge } from "@/components/clients/panel/client-card"
-import { FocusCard, FollowUp, PanelTotal } from "@/components/clients/panel/panel-summary"
+import { FocusCard, FollowUp } from "@/components/clients/panel/panel-summary"
 
 const STALE_TIME = 60_000
 
 /**
  * Cartera de operaciones: arriba el cliente que más atención pide, con su siguiente
- * paso, y la suma del tráfico; debajo el resto de incidencias y una tarjeta (o fila)
- * por cliente. Manda el trabajo; el tráfico acompaña y su detalle está a un clic.
+ * paso; debajo el resto de incidencias y una tarjeta (o fila) por cliente. Manda el
+ * trabajo; el tráfico acompaña, siempre por cliente (sumar webs distintas no dice nada).
  * Periodo, filtros, orden y modo viven en la URL; los fijados, en las preferencias.
  */
 export function ClientPortfolio({ cohort }: { cohort: ClientCohort }) {
@@ -89,28 +89,7 @@ export function ClientPortfolio({ cohort }: { cohort: ClientCohort }) {
 
   return (
     <div className="space-y-5" aria-busy={searchQuery.isFetching}>
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]">
-        <FocusCard rows={statuses} />
-        <section aria-label="Tráfico de Google" className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold">Tráfico de Google{panel?.total && <span className="font-normal text-muted-foreground"> · {panel.total.sites} {panel.total.sites === 1 ? "web" : "webs"}</span>}</h2>
-            <div className="flex gap-1" role="group" aria-label="Periodo">
-              {PANEL_PERIODS.map((period) => (
-                <Button key={period.days} type="button" size="sm" variant={days === period.days ? "secondary" : "ghost"} aria-pressed={days === period.days}
-                  onClick={() => setParam("dias", period.days === 28 ? null : String(period.days))}>{period.label}</Button>
-              ))}
-            </div>
-          </div>
-          {searchQuery.isError ? (
-            <div role="alert" className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
-              <span>No se pudo cargar el tráfico de Google. El resto del panel está al día.</span>
-              <Button variant="outline" size="sm" onClick={() => void searchQuery.refetch()}>Reintentar</Button>
-            </div>
-          ) : searchQuery.isLoading ? <p role="status" className="text-sm text-muted-foreground">Cargando el tráfico de Google…</p>
-            : panel?.total ? <PanelTotal total={panel.total} />
-            : <p className="text-sm text-muted-foreground">Ninguna web de este grupo tiene cifras de Google todavía.</p>}
-        </section>
-      </div>
+      <FocusCard rows={statuses} />
       <FollowUp rows={statuses} />
 
       <h2 className="border-t border-border pt-5 text-sm font-semibold">Todos los clientes</h2>
@@ -128,6 +107,12 @@ export function ClientPortfolio({ cohort }: { cohort: ClientCohort }) {
           ))}
         </div>
         <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+          <div className="flex gap-1" role="group" aria-label="Periodo del tráfico">
+            {PANEL_PERIODS.map((period) => (
+              <Button key={period.days} type="button" size="sm" variant={days === period.days ? "secondary" : "ghost"} aria-pressed={days === period.days}
+                onClick={() => setParam("dias", period.days === 28 ? null : String(period.days))}>{period.label}</Button>
+            ))}
+          </div>
           <Select aria-label="Tráfico" className="w-full sm:w-auto" value={trend} onChange={(event) => setParam("tendencia", event.target.value === "all" ? null : event.target.value)}>
             {PANEL_TRENDS.map((item) => <option key={item.value} value={item.value}>{item.value === "all" ? item.label : `${item.label} (${counts[item.value]})`}</option>)}
           </Select>
@@ -140,6 +125,13 @@ export function ClientPortfolio({ cohort }: { cohort: ClientCohort }) {
           </div>
         </div>
       </div>
+
+      {searchQuery.isError && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3 text-sm text-muted-foreground">
+          <span>No se pudo cargar el tráfico de Google. El resto del panel está al día.</span>
+          <Button variant="outline" size="sm" onClick={() => void searchQuery.refetch()}>Reintentar</Button>
+        </div>
+      )}
 
       {rows.length === 0 ? (
         <p className="py-8 text-center text-sm text-muted-foreground">Ningún cliente con ese filtro.</p>
