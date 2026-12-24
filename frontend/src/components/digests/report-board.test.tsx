@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { beforeEach, expect, it, vi } from "vitest"
-import { DigestMonthlyCycle } from "./digest-monthly-cycle"
+import { ReportBoard } from "./report-board"
 import type { GenerationPreviewItem } from "@/lib/report-policy-api"
 
 const mocks = vi.hoisted(() => ({ preview: vi.fn(), generate: vi.fn(), skip: vi.fn(), unskip: vi.fn(), auth: { id: 2, admin: true, write: true } }))
@@ -28,55 +28,73 @@ const items = [
   item(7, "Inactivo", { eligible: false, reason: "client_inactive" }),
 ]
 
-function setup() {
+function setup(props: Parameters<typeof ReportBoard>[0] = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   render(<QueryClientProvider client={client}><MemoryRouter initialEntries={["/digests"]}><Routes>
-    <Route path="/digests" element={<DigestMonthlyCycle />} />
+    <Route path="/digests" element={<ReportBoard {...props} />} />
     <Route path="/digests/:id/edit" element={<p>Editor abierto</p>} />
   </Routes></MemoryRouter></QueryClientProvider>)
 }
 const row = async (name: string) => (await screen.findByText(name)).closest("li") as HTMLElement
+const list = () => within(screen.getByRole("list", { name: "Reportes por cliente" })).getAllByRole("listitem")
 
 beforeEach(() => {
   vi.clearAllMocks(); localStorage.clear(); mocks.auth = { id: 2, admin: true, write: true }
   mocks.preview.mockResolvedValue({ as_of: "2026-10-19", scope: "team", items, counts: { eligible: 1, excluded: 6 } })
 })
 
-it("una fila por cliente y cadencia activada, primero lo que falta", async () => {
+it("una fila por cliente con su reporte semanal y su mensual, primero lo que falta", async () => {
   setup()
-  expect(await screen.findByRole("heading", { name: "Para entregar" })).toBeInTheDocument()
-  expect(await screen.findByText(/Informe de septiembre de 2026 y seguimiento de la última semana cerrada/)).toBeInTheDocument()
+  await screen.findByRole("list", { name: "Reportes por cliente" })
   expect(mocks.preview).toHaveBeenCalledWith("team")
-  const rows = screen.getAllByRole("listitem")
-  const names = rows.map(li => li.querySelector("p")?.textContent)
-  // Sin política o apagada, internos e inactivos: fuera. Acme tiene las dos cadencias.
-  expect(names).toEqual(["Acme", "Acme", "Semanal", "Fit Generation", "Sage"])
-  expect(within(rows[0]).getByText(/Informe mensual · septiembre de 2026/)).toBeInTheDocument()
-  expect(within(rows[1]).getByText(/Seguimiento semanal · 12 oct – 18 oct/)).toBeInTheDocument()
-  expect(within(rows[1]).getByRole("button", { name: "Generar resumen de Acme (semanal)" })).toBeInTheDocument()
-  expect(screen.getByLabelText("Recuento de lo que hay que entregar")).toHaveTextContent("1 de 5 entregados · 3 sin preparar · 1 sin entregar")
-  expect(within(rows[0]).getByText("Pendiente de generar")).toBeInTheDocument()
+  const names = list().map(li => li.querySelector("a")?.textContent)
+  // Internos e inactivos, fuera; sin ningún reporte activado, sólo se nombran.
+  expect(names).toEqual(["Acme", "Semanal", "Fit Generation", "Sage"])
+  expect(screen.getByText(/Sin reportes activados/)).toHaveTextContent("Sin reportes activados: Desactivada, Sin config.")
+  expect(screen.getByRole("link", { name: "Sin config" })).toHaveAttribute("href", "/clients/4?tab=resumenes")
+  const acme = await row("Acme")
+  const weekly = within(acme).getByRole("region", { name: "Reporte semanal de Acme" })
+  const monthly = within(acme).getByRole("region", { name: "Reporte mensual de Acme" })
+  expect(within(weekly).getByText("12 oct – 18 oct")).toBeInTheDocument()
+  expect(within(weekly).getByRole("button", { name: "Generar reporte semanal de Acme" })).toBeInTheDocument()
+  expect(within(monthly).getByText("septiembre de 2026")).toBeInTheDocument()
+  expect(within(monthly).getByText("Pendiente de generar")).toBeInTheDocument()
+  expect(screen.getByRole("link", { name: "Acme" })).toHaveAttribute("href", "/digests?client_id=3")
+
+  const count = screen.getByRole("list", { name: "Recuento de reportes" })
+  expect(count).toHaveTextContent("Reporte semanal · 12 oct – 18 oct: 0 de 2 entregados · 2 sin preparar · 0 sin entregar")
+  expect(count).toHaveTextContent("Reporte mensual · septiembre de 2026: 1 de 3 entregados · 1 sin preparar · 1 sin entregar")
+
   const fit = await row("Fit Generation")
   // Legacy "sent" status is not proof of delivery.
   expect(within(fit).getByText("Borrador sin entregar")).toBeInTheDocument()
   expect(within(fit).getByText(/sistema antiguo/)).toBeInTheDocument()
-  expect(within(fit).getByRole("link", { name: "Abrir resumen de Fit Generation" })).toHaveAttribute("href", "/digests/40/edit")
+  expect(within(fit).getByRole("link", { name: "Abrir reporte mensual de Fit Generation" })).toHaveAttribute("href", "/digests/40/edit")
+  expect(within(fit).getByRole("link", { name: "Activar el reporte semanal de Fit Generation" })).toHaveAttribute("href", "/clients/2?tab=resumenes")
   const sage = await row("Sage")
   expect(within(sage).getByText("Entregado")).toBeInTheDocument()
   expect(within(sage).getByText(/Entregado por David el 2 oct/)).toBeInTheDocument()
-  for (const name of ["Sin config", "Desactivada", "Interno", "Inactivo"]) expect(screen.queryByText(name)).not.toBeInTheDocument()
+  for (const name of ["Interno", "Inactivo"]) expect(screen.queryByText(name)).not.toBeInTheDocument()
 })
 
-it("says so when no client has any report on", async () => {
-  mocks.preview.mockResolvedValue({ as_of: "2026-10-19", scope: "team", items: [items[3], items[5]], counts: { eligible: 0, excluded: 2 } })
-  setup()
-  expect(await screen.findByText("Ningún cliente tiene activado el informe mensual ni el seguimiento semanal.")).toBeInTheDocument()
+it("un solo tipo o un solo cliente", async () => {
+  setup({ clientId: 3, cadence: "monthly" })
+  expect(await screen.findByRole("heading", { name: "Acme" })).toBeInTheDocument()
+  expect(list()).toHaveLength(1)
+  expect(screen.getByRole("region", { name: "Reporte mensual de Acme" })).toBeInTheDocument()
+  expect(screen.queryByRole("region", { name: "Reporte semanal de Acme" })).not.toBeInTheDocument()
+  expect(screen.queryByRole("list", { name: "Recuento de reportes" })).not.toBeInTheDocument()
+})
+
+it("explica por qué un cliente no tiene reportes que preparar", async () => {
+  setup({ clientId: 6 })
+  expect(await screen.findByText(/es interno o ya no está activo/)).toBeInTheDocument()
 })
 
 it("generates the missing month and opens the new version", async () => {
   mocks.generate.mockResolvedValue({ results: [{ client_id: 3, outcome: "generated", digest_id: 77 }] })
   setup()
-  fireEvent.click(await screen.findByRole("button", { name: "Generar resumen de Acme" }))
+  fireEvent.click(await screen.findByRole("button", { name: "Generar reporte mensual de Acme" }))
   expect(await screen.findByText("Editor abierto")).toBeInTheDocument()
   expect(mocks.generate).toHaveBeenCalledWith({ tone: "cercano", items: [{ generation_key: expect.stringMatching(/^[A-Za-z0-9_-]{16,64}$/), client_id: 3, policy_revision: 4, period_start: "2026-09-01", period_end: "2026-09-30" }] })
   expect(Object.keys(localStorage)).toEqual([])
@@ -85,11 +103,11 @@ it("generates the missing month and opens the new version", async () => {
 it("explains a skipped generation and keeps an unconfirmed one recoverable", async () => {
   mocks.generate.mockResolvedValueOnce({ results: [{ client_id: 3, outcome: "skipped", reason: "concurrent_generation" }] })
   setup()
-  fireEvent.click(await screen.findByRole("button", { name: "Generar resumen de Acme" }))
+  fireEvent.click(await screen.findByRole("button", { name: "Generar reporte mensual de Acme" }))
   expect(await screen.findByRole("alert")).toHaveTextContent("Otra persona lo está preparando ahora.")
 
   mocks.generate.mockRejectedValueOnce(new Error("Network Error"))
-  fireEvent.click(screen.getByRole("button", { name: "Generar resumen de Acme" }))
+  fireEvent.click(screen.getByRole("button", { name: "Generar reporte mensual de Acme" }))
   await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Recarga la página"))
   expect(Object.keys(localStorage)).toHaveLength(1)
 })
@@ -129,7 +147,7 @@ it("un periodo saltado dice quién y por qué, no cuenta como pendiente y vuelve
   const acme = await row("Acme")
   expect(within(acme).getByText("Saltado")).toBeInTheDocument()
   expect(within(acme).getByText(/Saltado por Nacho el 3 oct: Vacaciones/)).toBeInTheDocument()
-  expect(screen.getByLabelText("Recuento de lo que hay que entregar")).toHaveTextContent("0 sin preparar · 0 sin entregar · 1 saltados")
+  expect(screen.getByRole("list", { name: "Recuento de reportes" })).toHaveTextContent("0 sin preparar · 0 sin entregar · 1 saltados")
   expect(within(acme).queryByRole("button", { name: /Generar/ })).not.toBeInTheDocument()
   fireEvent.click(within(acme).getByRole("button", { name: "Volver a pendiente septiembre de 2026 de Acme" }))
   await waitFor(() => expect(mocks.unskip).toHaveBeenCalledWith(70))

@@ -50,7 +50,7 @@ export function ClientLifecycleButton({ client }: { client: Client }) {
         open={confirming}
         onOpenChange={setConfirming}
         title="Marcar como cliente antiguo"
-        description="Dejará de salir en la cartera, las alertas, los resúmenes pendientes y las importaciones. No se borra nada: tareas, horas, resúmenes y contactos se conservan y se puede reactivar cuando quieras."
+        description="Dejará de salir en la cartera, las alertas, los reportes pendientes y las importaciones. No se borra nada: tareas, horas, reportes y contactos se conservan y se puede reactivar cuando quieras."
         confirmLabel="Marcar como antiguo"
         onConfirm={() => { mutation.mutate("finished"); setConfirming(false) }}
       />

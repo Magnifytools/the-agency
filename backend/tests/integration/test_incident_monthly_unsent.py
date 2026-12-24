@@ -71,7 +71,7 @@ async def test_admin_hears_about_missing_month_and_responsible_only_once_a_versi
 
     [notice] = await _unsent(db_session, admin_user.id, client.id)
     assert notice.key == f"report_unsent:client:{client.id}:monthly:2026-09-01:2026-09-30"
-    assert notice.message == "Falta preparar y entregar el resumen de septiembre de 2026."
+    assert notice.message == "Falta preparar y entregar el reporte de septiembre de 2026."
     assert notice.href == f"/digests?client_id={client.id}&period_start=2026-09-01&period_end=2026-09-30"
 
     # The responsible is already told to prepare it (report_pending): no second notice.

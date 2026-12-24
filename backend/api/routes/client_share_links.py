@@ -72,7 +72,7 @@ async def create_share_link(
     verlos tampoco puede publicarlos.
     """
     if not has_module_read(user, "digests"):
-        raise HTTPException(status_code=403, detail="Necesitas acceso de lectura a resúmenes para compartirlos")
+        raise HTTPException(status_code=403, detail="Necesitas acceso de lectura a reportes para compartirlos")
     await _client_or_404(db, client_id, lock=True)
     _link, token = await links.create_link(db, client_id, user.id)
     await db.commit()

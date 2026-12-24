@@ -144,6 +144,8 @@ export interface Digest {
   client_name: string | null
   period_start: string
   period_end: string
+  /** Por su periodo; null si es a medida. */
+  cadence?: "weekly" | "monthly" | null
   status: DigestStatus
   can_delete?: boolean | null
   tone: DigestTone

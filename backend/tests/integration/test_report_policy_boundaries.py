@@ -128,7 +128,33 @@ async def test_history_filters_are_validated_and_timestamp_ties_paginate(admin_c
     second = await admin_client.get(f"/api/digests?client_id={client.id}&limit=2&offset=2")
     assert [row["id"] for row in first.json() + second.json()] == sorted([row.id for row in digests], reverse=True)
     assert (await admin_client.get("/api/digests?period_from=invalid")).status_code == 422
+    assert (await admin_client.get("/api/digests?cadence=yearly")).status_code == 422
     assert (await admin_client.get("/api/digests?period_from=2026-10-01&period_to=2026-09-01")).status_code == 422
+
+
+async def test_history_can_be_split_into_weekly_and_monthly_reports(admin_client, admin_user, db_session):
+    client = Client(name="Weekly and monthly", status=ClientStatus.active)
+    db_session.add(client); await db_session.flush()
+    periods = {
+        "weekly": (date(2026, 9, 7), date(2026, 9, 13)),
+        "monthly": (date(2026, 9, 1), date(2026, 9, 30)),
+        None: (date(2026, 9, 1), date(2026, 9, 15)),
+    }
+    rows = {cadence: WeeklyDigest(
+        client_id=client.id, period_start=start, period_end=end, status=DigestStatus.draft,
+        tone=DigestTone.cercano, created_by=admin_user.id,
+    ) for cadence, (start, end) in periods.items()}
+    db_session.add_all(rows.values()); await db_session.commit()
+
+    async def listed(query=""):
+        response = await admin_client.get(f"/api/digests?client_id={client.id}{query}")
+        assert response.status_code == 200, response.text
+        return {row["id"]: row["cadence"] for row in response.json()}
+
+    assert await listed("&cadence=weekly") == {rows["weekly"].id: "weekly"}
+    assert await listed("&cadence=monthly") == {rows["monthly"].id: "monthly"}
+    # Un periodo a medida sólo sale en el historial completo.
+    assert await listed() == {row.id: cadence for cadence, row in rows.items()}
 
 
 @pytest.mark.parametrize("status", [DigestStatus.draft, DigestStatus.reviewed, DigestStatus.sent])

@@ -17,7 +17,7 @@ const UNAVAILABLE: Record<string, string> = {
   no_data: "GA4 no tiene datos de este mes.",
 }
 
-/** Bloque de GA4 del resumen mensual: cifras calculadas y si se incluye. */
+/** Bloque de GA4 del reporte mensual: cifras calculadas y si se incluye. */
 export function DigestGa4Panel({ ga4, include, canWrite, onIncludeChange }: Props) {
   const rows = ga4.status === "ok" && ga4.month ? ([
     ["Visitas", ga4.month.sessions, ga4.previous?.sessions, ga4.vs_previous?.sessions_pct],
@@ -36,7 +36,7 @@ export function DigestGa4Panel({ ga4, include, canWrite, onIncludeChange }: Prop
           {ga4.status === "ok" && (
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={include} disabled={!canWrite} onChange={(e) => onIncludeChange(e.target.checked)} />
-              Incluir en el resumen
+              Incluir en el reporte
             </label>
           )}
         </div>

@@ -74,7 +74,7 @@ function DailyWorkspace({ userId, today }: { userId: number; today: string }) {
   const [date, setDate] = useState(today)
   return <div className="space-y-6">
     <div className="flex flex-wrap items-end justify-between gap-3">
-      <div><h1 className="text-2xl font-bold">Cierre del día</h1><p className="text-muted-foreground">Revisa los hechos, añade tus notas y guarda. Compartir es una acción aparte.</p></div>
+      <div><h1 className="text-2xl font-bold">Update interno</h1><p className="text-muted-foreground">El cierre de cada día, para el equipo. Revisa los hechos, añade tus notas y guarda. Compartir es una acción aparte.</p></div>
       <label className="space-y-1 text-sm font-medium">Fecha
         <input aria-label="Fecha del daily" type="date" value={date} onChange={(event) => event.target.value && setDate(event.target.value)} className="ml-2 rounded-md border border-border bg-background px-2 py-1.5 text-sm" />
       </label>
@@ -86,8 +86,8 @@ function DailyGate(props: { userId: number; date: string; onDateChange: (date: s
   const query = useQuery({ queryKey: dayKey(props.userId, props.date), queryFn: () => dailysApi.forDate(props.date) })
   // A failed background refresh must not unmount an editor with local changes.
   if (query.data === undefined) return query.isError
-    ? <ErrorCard message="No se pudo comprobar el resumen de esta fecha. Tus notas locales se conservan." onRetry={() => void query.refetch()} />
-    : <p role="status" className="text-sm">Comprobando el resumen de esta fecha…</p>
+    ? <ErrorCard message="No se pudo comprobar el cierre de esta fecha. Tus notas locales se conservan." onRetry={() => void query.refetch()} />
+    : <p role="status" className="text-sm">Comprobando el cierre de esta fecha…</p>
   return <DailyEditor {...props} serverDaily={query.data} serverError={query.isError} checking={query.isFetching} onRefresh={async () => {
     const result = await query.refetch()
     return !result.isError
@@ -271,12 +271,12 @@ function DailyEditor({ userId, date, onDateChange, serverDaily, serverError, che
       </CardContent>
     </Card>
     <section className="space-y-3">
-      <h2 className="text-lg font-semibold">Últimos 50 resúmenes</h2>
+      <h2 className="text-lg font-semibold">Últimos 50 cierres</h2>
       {history.isPending ? <p role="status">Cargando historial…</p> : history.isError
         ? <ErrorCard message="No se pudo cargar el historial." onRetry={() => void history.refetch()} />
         : history.data?.length ? history.data.map((daily) => <DailyCard key={daily.id} daily={daily} userId={userId} canOpenSources={canOpenSources}
           disableSend={daily.user_id === userId && daily.date === date && (blocked || dirty || uncertain)} onDelete={() => setDeleteDaily(daily)} onEdit={() => { onDateChange(daily.date); document.getElementById("daily-editor")?.scrollIntoView({ behavior: "smooth" }) }} />)
-          : <p className="text-sm text-muted-foreground">Sin resúmenes guardados todavía.</p>}
+          : <p className="text-sm text-muted-foreground">Sin cierres guardados todavía.</p>}
     </section>
     <ConfirmDialog open={!!deleteDaily} onOpenChange={(open) => !open && setDeleteDaily(null)} title="Eliminar borrador" description="Se eliminará el resumen guardado. Los resúmenes con historial de envío se conservan." confirmLabel="Eliminar" onConfirm={() => deleteDaily && remove.mutate(deleteDaily)} />
   </div>

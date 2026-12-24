@@ -35,7 +35,7 @@ describe("OperationsRow", () => {
     const digests = screen.getByTestId("operations-digests")
     expect(digests).toHaveTextContent("de septiembre de 2026")
     expect(within(digests).getByRole("link", { name: "Beta" })).toHaveAttribute("href", "/digests?client_id=9&period_start=2026-09-01&period_end=2026-09-30")
-    expect(within(digests).getByRole("link", { name: /Ver resúmenes/ })).toHaveAttribute("href", "/digests")
+    expect(within(digests).getByRole("link", { name: /Ver reportes/ })).toHaveAttribute("href", "/digests")
   })
 
   it("leaves out what the viewer cannot read instead of showing zero", () => {

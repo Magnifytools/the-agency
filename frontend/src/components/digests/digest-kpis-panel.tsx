@@ -12,7 +12,7 @@ interface Props {
   onIncludeChange: (value: boolean) => void
 }
 
-/** Indicadores clave del tipo de informe en el resumen mensual: cifras calculadas y si se incluyen. */
+/** Indicadores clave del tipo de informe en el reporte mensual: cifras calculadas y si se incluyen. */
 export function DigestKpisPanel({ kpis, include, canWrite, onIncludeChange }: Props) {
   return (
     <Card>
@@ -24,7 +24,7 @@ export function DigestKpisPanel({ kpis, include, canWrite, onIncludeChange }: Pr
           </h2>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={include} disabled={!canWrite} onChange={(e) => onIncludeChange(e.target.checked)} />
-            Incluir en el resumen
+            Incluir en el reporte
           </label>
         </div>
         {!kpis.complete && (

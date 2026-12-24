@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom"
 import { Badge } from "@/components/ui/badge"
+import { CADENCE_LABEL } from "@/lib/report-cadence"
 import type { ClientStatusLevel, ClientStatusRow } from "@/lib/types"
 
 const LEVEL: Record<ClientStatusLevel, { label: string; variant: "success" | "warning" | "destructive" | "secondary" }> = {
@@ -16,7 +17,7 @@ export function ClientStatusBadge({ status }: { status: ClientStatusLevel }) {
 
 /** Motivos del estado. Sin motivos: frase de por qué está bien o sin datos. */
 export function ClientStatusReasons({ row, limit }: { row: ClientStatusRow; limit?: number }) {
-  if (row.status === "no_data") return <p className="text-xs text-muted-foreground">Sin señales que medir: falta propiedad de Search Console, política de resumen o tareas.</p>
+  if (row.status === "no_data") return <p className="text-xs text-muted-foreground">Sin señales que medir: falta propiedad de Search Console, política de reporte o tareas.</p>
   if (row.reasons.length === 0) return <p className="text-xs text-muted-foreground">Ninguna señal preocupa.</p>
   const shown = limit ? row.reasons.slice(0, limit) : row.reasons
   return (
@@ -45,10 +46,8 @@ export function SeoCell({ seo }: { seo: ClientStatusRow["seo"] }) {
 
 const DIGEST_STATE = { ok: "Al día", due: "Toca enviarlo", late: "Atrasado" } as const
 
-const CADENCE = { monthly: "Informe mensual", weekly: "Seguimiento semanal" } as const
-
-/** Una línea por cadencia encendida (informe mensual y/o seguimiento semanal).
- * Con `href`, cada línea lleva a los resúmenes de ese cliente. */
+/** Una línea por cadencia encendida (reporte semanal y/o mensual).
+ * Con `href`, cada línea lleva a los reportes de ese cliente. */
 export function DigestCell({ digests, href }: { digests: ClientStatusRow["digests"] | null | undefined; href?: string }) {
   if (!digests?.length) return <p className="text-xs text-muted-foreground">Sin política</p>
   return (
@@ -61,7 +60,7 @@ export function DigestCell({ digests, href }: { digests: ClientStatusRow["digest
           <div key={digest.cadence}>
             {(() => {
               const tone = digest.state === "late" ? "font-medium text-red-600 dark:text-red-400" : digest.state === "due" ? "font-medium text-amber-600 dark:text-amber-400" : ""
-              const label = `${CADENCE[digest.cadence]} · ${DIGEST_STATE[digest.state]}`
+              const label = `${CADENCE_LABEL[digest.cadence]} · ${DIGEST_STATE[digest.state]}`
               return href
                 ? <Link to={href} className={`${tone} hover:underline`}>{label}</Link>
                 : <span className={tone}>{label}</span>

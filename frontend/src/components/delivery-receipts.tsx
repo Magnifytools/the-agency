@@ -85,7 +85,7 @@ function ReceiptHistory(props: ReceiptSource) {
         {receipt.title}{receipt.destination_label ? ` · ${receipt.destination_label}` : ""}
         {receipt.period_start ? ` · ${receipt.period_start}${receipt.period_end && receipt.period_end !== receipt.period_start ? ` — ${receipt.period_end}` : ""}` : ""}
       </p>}
-      {"deliveryId" in props && receipt.source_kind === "digest" && <p><a className="underline" href={`/digests/${receipt.source_id}/edit`}>Abrir resumen de origen</a></p>}
+      {"deliveryId" in props && receipt.source_kind === "digest" && <p><a className="underline" href={`/digests/${receipt.source_id}/edit`}>Abrir reporte de origen</a></p>}
       {!receipt.worker_enabled && receipt.status === "pending" && <p>El procesamiento está pausado. El mensaje y el borrador están guardados.</p>}
       {receipt.source_changed && <p className="text-amber-600">Este recibo corresponde a una versión anterior. Tu borrador actual se conserva.</p>}
       <ul className="space-y-1 text-xs text-muted-foreground">

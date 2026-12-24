@@ -148,12 +148,12 @@ it("does not navigate a cached result while a refetch error is visible", async (
 })
 import { useState } from "react"
 
-it("encuentra resúmenes y notas, y ofrece ir a la pantalla que casa con lo escrito", async () => {
+it("encuentra reportes y notas, y ofrece ir a la pantalla que casa con lo escrito", async () => {
   auth.permissions = new Set(["clients", "tasks", "digests"])
   api.search.mockResolvedValue({ ...emptyResults, digests: [{ id: 41, client_name: "Sage", period_start: "2026-09-01", period_end: "2026-09-30" }], notes: [{ id: 3, text: "Llamar a Sage por el informe", status: "pending" }] })
   show()
   await userEvent.type(screen.getByRole("textbox", { name: "Buscar" }), "resum")
-  expect(await screen.findByRole("button", { name: /Resumen de Sage/ })).toBeInTheDocument()
+  expect(await screen.findByRole("button", { name: /Reporte de Sage/ })).toBeInTheDocument()
   expect(screen.getByRole("button", { name: /Llamar a Sage por el informe/ })).toBeInTheDocument()
-  expect(screen.getByRole("button", { name: /Resúmenes de clientes/ })).toBeInTheDocument()
+  expect(screen.getByRole("button", { name: /^Reportes(?! de)/ })).toBeInTheDocument()
 })

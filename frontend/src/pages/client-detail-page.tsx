@@ -378,7 +378,7 @@ export default function ClientDetailPage() {
           tiempo: "Tiempo",
           peticiones: "Peticiones extra",
           informe_local: "Informe SEO local",
-          resumenes: "Resúmenes",
+          resumenes: "Reportes",
           comunicaciones: "Comunicaciones",
           control_seo: "Control SEO",
           metricas: "Métricas",
@@ -633,7 +633,7 @@ export default function ClientDetailPage() {
         </div>
       )}
 
-      {/* Tab: Resúmenes */}
+      {/* Tab: Reportes */}
       {activeTab === "resumenes" && (
         <div className="space-y-6">
           <ClientReportPolicy clientId={clientId} clientName={client.name} />

@@ -14,7 +14,7 @@ describe("DigestGa4Panel", () => {
       include canWrite onIncludeChange={onIncludeChange} />)
     expect(screen.getByText("1.234")).toBeInTheDocument()
     expect(screen.getByText("+23,4 %")).toBeInTheDocument()
-    await userEvent.click(screen.getByRole("checkbox", { name: "Incluir en el resumen" }))
+    await userEvent.click(screen.getByRole("checkbox", { name: "Incluir en el reporte" }))
     expect(onIncludeChange).toHaveBeenCalledWith(false)
   })
 

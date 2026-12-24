@@ -69,8 +69,8 @@ async def test_both_cadences_raise_one_pending_each_with_their_own_message(db_se
     monthly_key = f"report_pending:client:{client.id}:monthly:{month[0].isoformat()}:{month[1].isoformat()}"
     weekly_key = f"report_pending:client:{client.id}:weekly:{week[0].isoformat()}:{week[1].isoformat()}"
     assert set(by_key) == {monthly_key, weekly_key}
-    assert by_key[monthly_key].message.startswith("Falta preparar el informe mensual del 01/08/2026")
-    assert by_key[weekly_key].message.startswith("Falta preparar el seguimiento semanal")
+    assert by_key[monthly_key].message.startswith("Falta preparar el reporte mensual del 01/08/2026")
+    assert by_key[weekly_key].message.startswith("Falta preparar el reporte semanal")
     # El pendiente mensual tapa el "sin entregar" del mismo mes.
     assert not [item for item in conditions.values() if item.kind == "report_unsent"]
 

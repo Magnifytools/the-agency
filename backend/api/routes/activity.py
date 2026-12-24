@@ -176,8 +176,8 @@ async def get_client_activity(
     # Build events from digests
     for d in digests:
         status_labels = {"draft": "borrador", "reviewed": "revisado", "sent": "enviado"}
-        kind = {"weekly": "Seguimiento semanal", "monthly": "Informe mensual"}.get(
-            period_cadence(d.period_start, d.period_end) or "", "Resumen")
+        kind = {"weekly": "Reporte semanal", "monthly": "Reporte mensual"}.get(
+            period_cadence(d.period_start, d.period_end) or "", "Reporte")
         events.append({
             "id": f"digest-{d.id}",
             "type": "digest",

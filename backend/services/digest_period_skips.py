@@ -43,7 +43,7 @@ def skipped_clause(client_id, period_start, period_end):
 
 async def _authorize(db, actor: User, client_id: int) -> None:
     if actor is None or not actor.is_active or not await user_has_digest_permission(db, actor.id, write=True):
-        raise HTTPException(403, "Sin permiso para los resúmenes de este cliente")
+        raise HTTPException(403, "Sin permiso para los reportes de este cliente")
     if actor.role != UserRole.admin and not await is_current_responsible(db, client_id=client_id, actor_id=actor.id):
         raise HTTPException(403, "Sólo un admin o el responsable de este cliente puede saltar un periodo")
 

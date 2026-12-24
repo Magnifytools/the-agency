@@ -3,13 +3,16 @@ import DOMPurify from "dompurify"
 import { useQuery, useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { format } from "date-fns"
 import { es } from "date-fns/locale"
-import { FileText, Sparkles, Send, Eye, Copy, Pencil, Loader2, MessageCircle, Trash2, ClipboardCopy, FileDown } from "lucide-react"
+import { ArrowLeft, FileText, Sparkles, Send, Eye, Copy, Pencil, Loader2, MessageCircle, Trash2, ClipboardCopy, FileDown } from "lucide-react"
 import { DeliveryReceipts, deliveryToast } from "@/components/delivery-receipts"
 import { useAuth } from "@/context/auth-context"
 import { DigestCohort } from "@/components/digests/digest-cohort"
 import { ActionMenu } from "@/components/ui/action-menu"
-import { DigestMonthlyCycle } from "@/components/digests/digest-monthly-cycle"
+import { ReportBoard } from "@/components/digests/report-board"
 import { LocalReportHistory } from "@/components/digests/local-report-history"
+import { CADENCES, cadenceFromParam, cadenceParam, lastClosedPeriod, reportLabel, type ReportCadence } from "@/lib/report-cadence"
+import { useBusinessDate } from "@/hooks/use-business-date"
+import { formatCivilDate } from "@/lib/dates"
 import { reportPolicyApi, reportPolicyKeys } from "@/lib/report-policy-api"
 import { digestsApi, clientsApi, discordApi } from "@/lib/api"
 import type { Digest, DigestStatus, DigestTone } from "@/lib/types"
@@ -26,7 +29,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { Label } from "@/components/ui/label"
 import { Select } from "@/components/ui/select"
 import { toast } from "sonner"
-import { getErrorMessage } from "@/lib/utils"
+import { cn, getErrorMessage } from "@/lib/utils"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
 
 const toneLabels: Record<DigestTone, string> = {
@@ -39,6 +42,8 @@ const statusLabels: Record<DigestStatus, string> = {
   reviewed: "Revisado",
   sent: "Marcado como enviado",
 }
+
+const periodText = (start: string, end: string) => `Del ${formatCivilDate(start, { day: "numeric", month: "long" })} al ${formatCivilDate(end, { day: "numeric", month: "long", year: "numeric" })}`
 
 function validPeriodDate(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
@@ -76,6 +81,7 @@ function DigestList() {
   const [generateOpen, setGenerateOpen] = useState(false)
   const [selectedClientId, setSelectedClientId] = useState<number | "">("")
   const [selectedTone, setSelectedTone] = useState<DigestTone>("cercano")
+  const [genKind, setGenKind] = useState<ReportCadence | "custom">("weekly")
   const [genPeriodStart, setGenPeriodStart] = useState("")
   const [genPeriodEnd, setGenPeriodEnd] = useState("")
   const [filterStatus, setFilterStatus] = useState<DigestStatus | "">("")
@@ -85,8 +91,20 @@ function DigestList() {
     const next = new URLSearchParams(searchParams)
     if (value) next.set("client_id", String(value))
     else next.delete("client_id")
+    // El periodo de un aviso es de un cliente concreto.
+    next.delete("period_start")
+    next.delete("period_end")
     setSearchParams(next, { replace: true })
   }
+  // Semanal o mensual: vale para lo que toca ahora y para el historial.
+  const cadence = cadenceFromParam(searchParams.get("tipo"))
+  const setCadence = (value?: ReportCadence) => {
+    const next = new URLSearchParams(searchParams)
+    if (value) next.set("tipo", cadenceParam(value))
+    else next.delete("tipo")
+    setSearchParams(next, { replace: true })
+  }
+  const today = useBusinessDate()
   const linkedPeriodStart = searchParams.get("period_start") || ""
   const linkedPeriodEnd = searchParams.get("period_end") || ""
   const linkedPeriodIsValid = validPeriodDate(linkedPeriodStart) && validPeriodDate(linkedPeriodEnd) && linkedPeriodStart <= linkedPeriodEnd
@@ -113,12 +131,13 @@ function DigestList() {
   )
 
   const { data: digestPages, isLoading, isError, refetch, fetchNextPage, hasNextPage, isFetchingNextPage, isFetchNextPageError } = useInfiniteQuery({
-    queryKey: ["digests", user?.id, filterStatus, filterClient, filterPeriodFrom, filterPeriodTo],
+    queryKey: ["digests", user?.id, filterStatus, filterClient, cadence, filterPeriodFrom, filterPeriodTo],
     initialPageParam: 0,
     queryFn: ({ pageParam }) => digestsApi.list({
       limit: 20,
       offset: pageParam,
       status: filterStatus || undefined,
+      cadence,
       client_id: filterClient || undefined,
       period_from: filterPeriodFrom || undefined,
       period_to: filterPeriodTo || undefined,
@@ -165,7 +184,7 @@ function DigestList() {
     if (!pendingIndividual || !recoveryQuery.data) return
     finishIndividualGeneration(pendingIndividual)
     setGenerateOpen(false)
-    toast.success(`Resumen recuperado como versión #${recoveryQuery.data.id}.`)
+    toast.success(`Reporte recuperado como versión #${recoveryQuery.data.id}.`)
   // A successful recovery is terminal for this persisted key.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recoveryQuery.dataUpdatedAt])
@@ -182,13 +201,13 @@ function DigestList() {
       if (!active.current) return
       finishIndividualGeneration(intent)
       setGenerateOpen(false)
-      toast.success("Resumen generado. Revisa su nueva versión.")
+      toast.success("Reporte generado. Revisa su nueva versión.")
     },
     onError: (err, intent) => {
       if (isConfirmedFailure(err)) {
         clearDigestGeneration(userId, intent.operation_key)
         setPendingIndividual(null)
-        toast.error(getErrorMessage(err, "No se pudo generar el resumen."))
+        toast.error(getErrorMessage(err, "No se pudo generar el reporte."))
       } else {
         setPendingIndividual(intent)
         toast.error("No se pudo confirmar el resultado. Conservamos la misma solicitud para comprobarla o reintentarla sin duplicar versiones.")
@@ -273,7 +292,7 @@ function DigestList() {
     mutationFn: (digest: Digest) => reportPolicyApi.recordExternalEvent(digest.id, "confirmed", crypto.randomUUID()),
     onSuccess: (_result, digest) => {
       if (!active.current) return
-      toast.success(`Resumen de ${digest.client_name || "este cliente"} marcado como entregado`)
+      toast.success(`Reporte de ${digest.client_name || "este cliente"} marcado como entregado`)
     },
     onError: (err) => toast.error(getErrorMessage(err, "No se pudo marcar como entregado")),
     onSettled: () => {
@@ -293,10 +312,17 @@ function DigestList() {
       queryClient.invalidateQueries({ queryKey: reportPolicyKeys.external })
       queryClient.invalidateQueries({ queryKey: ["digests"] })
       queryClient.invalidateQueries({ queryKey: ["incidents"] })
-      toast.success("Resumen eliminado")
+      toast.success("Reporte eliminado")
     },
-    onError: (err) => toast.error(getErrorMessage(err, "Error al eliminar el resumen")),
+    onError: (err) => toast.error(getErrorMessage(err, "Error al eliminar el reporte")),
   })
+
+  const genPeriod = genKind === "custom" ? { start: genPeriodStart, end: genPeriodEnd } : lastClosedPeriod(genKind, today)
+  const openGenerate = () => {
+    setSelectedClientId(filterClient)
+    setGenKind(cadence ?? "weekly")
+    setGenerateOpen(true)
+  }
 
   const handleDelete = (digest: Digest) => {
     setDigestToDelete(digest)
@@ -309,8 +335,8 @@ function DigestList() {
       return
     }
     if (!selectedClientId || !canGenerateForSelectedClient) return
-    if (Boolean(genPeriodStart) !== Boolean(genPeriodEnd) || (genPeriodStart && genPeriodEnd < genPeriodStart)) {
-      toast.error("Indica las dos fechas en orden, o deja ambas vacías para usar la última semana cerrada.")
+    if (!genPeriod.start || !genPeriod.end || genPeriod.end < genPeriod.start) {
+      toast.error("Indica las dos fechas del periodo, en orden.")
       return
     }
     const generation_key = newDigestGenerationKey()
@@ -320,8 +346,8 @@ function DigestList() {
       generation_key,
       client_id: selectedClientId as number,
       tone: selectedTone,
-      period_start: genPeriodStart || undefined,
-      period_end: genPeriodEnd || undefined,
+      period_start: genPeriod.start,
+      period_end: genPeriod.end,
     }
     if (!persistDigestGeneration(userId, intent)) {
       toast.error("El navegador no pudo guardar la clave de recuperación. No se ha enviado la solicitud.")
@@ -371,16 +397,16 @@ function DigestList() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">Resúmenes de clientes</h1>
-          <p className="text-muted-foreground">Prepara, revisa y comparte resúmenes del trabajo de cada cliente.</p>
+          <h1 className="text-2xl font-bold">Reportes</h1>
+          <p className="text-muted-foreground">El reporte semanal y el mensual de cada cliente: prepáralos, revísalos y márcalos como entregados.</p>
         </div>
-        {canWrite && <Button onClick={() => setGenerateOpen(true)} disabled={!canViewClients} title={!canViewClients ? "Necesitas acceso a clientes para elegir una generación individual" : undefined}>
+        {canWrite && <Button onClick={openGenerate} disabled={!canViewClients} title={!canViewClients ? "Necesitas acceso a clientes para elegir una generación individual" : undefined}>
           <Sparkles className="w-4 h-4 mr-2" />Preparar uno
         </Button>}
       </div>
 
       {(pendingIndividual || generationStorageFailed) && <div role="alert" className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-4 text-sm space-y-2">
-        {generationStorageFailed ? <p>No se pudo leer el almacenamiento de recuperación. No prepares otro resumen hasta recargar en un navegador que permita almacenamiento local.</p> : <>
+        {generationStorageFailed ? <p>No se pudo leer el almacenamiento de recuperación. No prepares otro reporte hasta recargar en un navegador que permita almacenamiento local.</p> : <>
           <p>Hay una preparación individual sin respuesta confirmada. Se conserva su clave para evitar versiones duplicadas.</p>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="outline" disabled={recoveryQuery.isFetching || generateMutation.isPending} onClick={() => void recoveryQuery.refetch()}>{recoveryQuery.isFetching ? "Comprobando…" : "Comprobar resultado"}</Button>
@@ -398,7 +424,7 @@ function DigestList() {
         open={discardPending}
         onOpenChange={setDiscardPending}
         title="¿Descartar esta solicitud?"
-        description="No consta ninguna versión creada con ella. Se olvida y podrás preparar el resumen de nuevo."
+        description="No consta ninguna versión creada con ella. Se olvida y podrás preparar el reporte de nuevo."
         confirmLabel="Descartar"
         onConfirm={() => {
           if (pendingIndividual) {
@@ -409,22 +435,16 @@ function DigestList() {
         }}
       />
 
-      {!filterClient && <DigestMonthlyCycle />}
-
-      {/* Con el bloque "Para entregar" arriba, preparar en lote es una herramienta
-          secundaria: plegada, salvo que venga de un aviso, de un cliente filtrado
-          o con una selección pendiente de confirmar. */}
-      <details className="group rounded-lg border border-border" open={!!filterClient || !!expectedPeriod || hasPendingCohort}>
-        <summary className="cursor-pointer select-none px-4 py-3 text-sm font-medium">Preparar varios a la vez</summary>
-        <div className="border-t border-border">
-          <DigestCohort clientId={filterClient || undefined} expectedPeriod={expectedPeriod} />
+      <div className="flex flex-wrap items-center gap-3">
+        <div role="group" aria-label="Tipo de reporte" className="inline-flex rounded-lg border border-border p-0.5">
+          {([undefined, ...CADENCES] as const).map((value) => (
+            <button key={value ?? "todos"} type="button" aria-pressed={cadence === value} onClick={() => setCadence(value)}
+              className={cn("min-h-9 rounded-md px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand", cadence === value ? "bg-muted font-semibold text-foreground" : "text-muted-foreground hover:text-foreground")}>
+              {value === "weekly" ? "Semanal" : value === "monthly" ? "Mensual" : "Los dos"}
+            </button>
+          ))}
         </div>
-      </details>
-
-      <div><h2 className="text-lg font-semibold">Historial de versiones</h2><p className="text-sm text-muted-foreground">{canWrite ? "Abre una versión para revisar su texto y confirmar la entrega al cliente. Discord es distribución interna." : "Abre una versión para consultar su texto y sus fuentes."}</p></div>
-      {/* Filters */}
-      <div className="flex flex-wrap gap-3">
-        <div className="w-48">
+        <div className="w-56">
           <Select aria-label="Filtrar por cliente" value={String(filterClient)} onChange={(e) => setFilterClient(e.target.value ? Number(e.target.value) : "")}>
             <option value="">Todos los clientes</option>
             {filterClient && !clients.some(client => client.id === filterClient) && <option value={filterClient}>Cliente #{filterClient}</option>}
@@ -433,6 +453,24 @@ function DigestList() {
             ))}
           </Select>
         </div>
+        {filterClient && <Button variant="ghost" size="sm" onClick={() => setFilterClient("")}><ArrowLeft className="size-4 mr-1" />Todos los clientes</Button>}
+      </div>
+
+      <ReportBoard clientId={filterClient || undefined} cadence={cadence} />
+
+      {/* Preparar en lote es una herramienta secundaria: plegada, salvo que venga de
+          un aviso o con una selección pendiente de confirmar. Con un cliente elegido
+          sobra: sus reportes se preparan arriba. */}
+      {(!filterClient || !!expectedPeriod || hasPendingCohort) && <details className="group rounded-lg border border-border" open={!!expectedPeriod || hasPendingCohort}>
+        <summary className="cursor-pointer select-none px-4 py-3 text-sm font-medium">Preparar varios a la vez</summary>
+        <div className="border-t border-border">
+          <DigestCohort clientId={filterClient || undefined} expectedPeriod={expectedPeriod} />
+        </div>
+      </details>}
+
+      <div><h2 className="text-lg font-semibold">Historial{cadence && `: ${reportLabel(cadence).toLowerCase()}`}</h2><p className="text-sm text-muted-foreground">{canWrite ? "Abre una versión para revisar su texto y confirmar la entrega al cliente. Discord es distribución interna." : "Abre una versión para consultar su texto y sus fuentes."}</p></div>
+      {/* Filters */}
+      <div className="flex flex-wrap gap-3">
         <div className="w-40">
           <Select aria-label="Filtrar por estado" value={filterStatus} onChange={(e) => setFilterStatus(e.target.value as DigestStatus | "")}>
             <option value="">Todos los estados</option>
@@ -467,6 +505,7 @@ function DigestList() {
             <TableHeader>
               <TableRow>
                 <TableHead>Cliente</TableHead>
+                <TableHead>Reporte</TableHead>
                 <TableHead>Periodo</TableHead>
                 <TableHead>Tono</TableHead>
                 <TableHead>Entrega al cliente</TableHead>
@@ -478,19 +517,19 @@ function DigestList() {
             <TableBody>
               {isLoading ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="text-center py-8">
+                  <TableCell colSpan={8} className="text-center py-8">
                     <Loader2 className="w-6 h-6 mx-auto animate-spin opacity-40" />
                   </TableCell>
                 </TableRow>
               ) : isError && !digestPages ? (
-                <TableRow><TableCell colSpan={7}><div role="alert" className="py-4 text-center">No se pudo cargar el historial. <Button variant="outline" size="sm" onClick={() => void refetch()}>Reintentar historial</Button></div></TableCell></TableRow>
+                <TableRow><TableCell colSpan={8}><div role="alert" className="py-4 text-center">No se pudo cargar el historial. <Button variant="outline" size="sm" onClick={() => void refetch()}>Reintentar historial</Button></div></TableCell></TableRow>
               ) : digests.length === 0 ? (
                 <TableRow className="hover:bg-transparent">
-                  <TableCell colSpan={7} className="py-12">
+                  <TableCell colSpan={8} className="py-12">
                     <div className="flex flex-col items-center">
                       <FileText className="h-8 w-8 text-muted-foreground/30 mb-3" />
-                      <p className="text-sm font-medium text-foreground mb-1">Sin resúmenes</p>
-                      <p className="text-xs text-muted-foreground">Prepara una selección de clientes o un resumen individual.</p>
+                      <p className="text-sm font-medium text-foreground mb-1">Sin reportes</p>
+                      <p className="text-xs text-muted-foreground">Genera arriba el que toque o usa «Preparar uno».</p>
                     </div>
                   </TableCell>
                 </TableRow>
@@ -500,6 +539,7 @@ function DigestList() {
                     <TableCell className="font-medium">
                       <Link to={`/digests/${digest.id}/edit`} className="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-sm">{digest.client_name || "—"}</Link>
                     </TableCell>
+                    <TableCell>{digest.cadence === "weekly" ? "Semanal" : digest.cadence === "monthly" ? "Mensual" : "A medida"}</TableCell>
                     <TableCell>
                       <Link to={`/digests/${digest.id}/edit`} className="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-sm">
                         {digest.period_start && digest.period_end
@@ -515,7 +555,7 @@ function DigestList() {
                             <span>Sin entregar</span>
                             {canWrite && (
                               <Button size="sm" variant="outline" className="h-7 text-xs" disabled={deliverMutation.isPending}
-                                aria-label={`Marcar como entregado el resumen de ${digest.client_name || "este cliente"} (versión #${digest.id})`}
+                                aria-label={`Marcar como entregado el reporte de ${digest.client_name || "este cliente"} (versión #${digest.id})`}
                                 onClick={() => setDigestToDeliver(digest)}>
                                 Marcar como entregado
                               </Button>
@@ -548,13 +588,13 @@ function DigestList() {
                           variant="ghost"
                           size="sm"
                           title={canWrite ? "Editar y revisar entrega" : "Consultar versión"}
-                          aria-label={`${canWrite ? "Editar" : "Consultar"} resumen de ${digest.client_name}, versión #${digest.id}`}
+                          aria-label={`${canWrite ? "Editar" : "Consultar"} reporte de ${digest.client_name}, versión #${digest.id}`}
                           onClick={() => navigate(`/digests/${digest.id}/edit`)}
                         >
                           {canWrite ? <Pencil className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                         </Button>
                         <ActionMenu
-                          label={`Más acciones del resumen de ${digest.client_name}, versión #${digest.id}`}
+                          label={`Más acciones del reporte de ${digest.client_name}, versión #${digest.id}`}
                           items={[
                             { label: "Vista previa", icon: <Eye className="w-4 h-4" />, onSelect: () => handlePreview(digest, "slack") },
                             { label: "Descargar PDF", icon: <FileDown className="w-4 h-4" />, onSelect: () => void downloadPdfWithToast(() => digestsApi.pdf(digest.id)) },
@@ -582,12 +622,12 @@ function DigestList() {
         {hasNextPage && <Button variant="outline" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>{isFetchingNextPage ? <><Loader2 className="size-4 mr-2 animate-spin" />Cargando versiones…</> : isFetchNextPageError ? "Reintentar versiones anteriores" : "Cargar versiones anteriores"}</Button>}
       </div>}
 
-      <LocalReportHistory clientId={filterClient} />
+      {cadence !== "weekly" && <LocalReportHistory clientId={filterClient} />}
 
       {/* Generate Dialog */}
       <Dialog open={generateOpen} onOpenChange={setGenerateOpen}>
         <DialogHeader>
-          <DialogTitle>Preparar un resumen</DialogTitle>
+          <DialogTitle>Preparar un reporte</DialogTitle>
         </DialogHeader>
         <div className="space-y-4 pt-4">
           <p className="text-sm text-muted-foreground">Se creará un borrador con el trabajo del período elegido. Podrás revisarlo antes de compartirlo; generar no envía ningún mensaje.</p>
@@ -600,9 +640,9 @@ function DigestList() {
               ))}
             </Select>
             {!isAdmin && selectedClientId && !pendingIndividual && (
-              selectedPolicy.isPending ? <p role="status" className="text-sm text-muted-foreground">Comprobando quién prepara este resumen…</p> :
+              selectedPolicy.isPending ? <p role="status" className="text-sm text-muted-foreground">Comprobando quién prepara este reporte…</p> :
               !canGenerateForSelectedClient ? <div role="status" className="space-y-2 text-sm text-muted-foreground">
-                <p>{selectedPolicy.isError ? "No tienes asignada la preparación de este cliente, o no se pudo consultar su configuración." : selectedPolicy.data?.responsible_user_id === userId && !selectedPolicy.data.responsible_can_prepare ? "Ya no puedes preparar resúmenes para este cliente. Comprueba que tu cuenta esté activa y conserve el permiso de edición de Resúmenes." : "Este cliente necesita una política de resúmenes con tu usuario como responsable."} Pide a un administrador que lo revise en Cliente → Resúmenes.</p>
+                <p>{selectedPolicy.isError ? "No tienes asignada la preparación de este cliente, o no se pudo consultar su configuración." : selectedPolicy.data?.responsible_user_id === userId && !selectedPolicy.data.responsible_can_prepare ? "Ya no puedes preparar reportes para este cliente. Comprueba que tu cuenta esté activa y conserve el permiso de edición de Reportes." : "Este cliente necesita una política de reportes con tu usuario como responsable."} Pide a un administrador que lo revise en Cliente → Reportes.</p>
                 <Button size="sm" variant="outline" onClick={() => void selectedPolicy.refetch()}>Comprobar configuración de nuevo</Button>
               </div> : null
             )}
@@ -616,28 +656,19 @@ function DigestList() {
             </Select>
           </div>
           <div className="space-y-2">
-            <Label>Período (opcional; por defecto, última semana cerrada)</Label>
-            <div className="flex items-center gap-2">
-              <Input
-                type="date"
-                value={pendingIndividual?.period_start ?? genPeriodStart}
-                onChange={(e) => setGenPeriodStart(e.target.value)}
-                disabled={!!pendingIndividual}
-                className="flex-1"
-                aria-label="Inicio del período"
-                placeholder="Desde"
-              />
-              <span className="text-muted-foreground text-sm">—</span>
-              <Input
-                type="date"
-                value={pendingIndividual?.period_end ?? genPeriodEnd}
-                onChange={(e) => setGenPeriodEnd(e.target.value)}
-                disabled={!!pendingIndividual}
-                className="flex-1"
-                aria-label="Fin del período"
-                placeholder="Hasta"
-              />
-            </div>
+            <Label htmlFor="individual-kind">Reporte</Label>
+            {pendingIndividual ? <p id="individual-kind" className="text-sm">{pendingIndividual.period_start && pendingIndividual.period_end ? periodText(pendingIndividual.period_start, pendingIndividual.period_end) : "Última semana cerrada"}</p> : <>
+              <Select id="individual-kind" disabled={generateMutation.isPending} value={genKind} onChange={(e) => setGenKind(e.target.value as ReportCadence | "custom")}>
+                <option value="weekly">Semanal · última semana cerrada</option>
+                <option value="monthly">Mensual · mes anterior</option>
+                <option value="custom">Otro periodo</option>
+              </Select>
+              {genKind === "custom" ? <div className="flex items-center gap-2">
+                <Input type="date" value={genPeriodStart} onChange={(e) => setGenPeriodStart(e.target.value)} className="flex-1" aria-label="Inicio del período" />
+                <span className="text-muted-foreground text-sm">—</span>
+                <Input type="date" value={genPeriodEnd} onChange={(e) => setGenPeriodEnd(e.target.value)} className="flex-1" aria-label="Fin del período" />
+              </div> : <p className="text-sm text-muted-foreground">{periodText(genPeriod.start, genPeriod.end)}</p>}
+            </>}
           </div>
           <div className="flex justify-end gap-2 pt-4">
             <Button variant="outline" onClick={() => setGenerateOpen(false)}>Cancelar</Button>
@@ -710,7 +741,7 @@ function DigestList() {
           </DialogTitle>
         </DialogHeader>
         <div className="space-y-4 pt-4">
-          <p className="text-sm text-muted-foreground">Compartir aquí no envía el resumen al cliente ni confirma su recepción.</p>
+          <p className="text-sm text-muted-foreground">Compartir aquí no envía el reporte al cliente ni confirma su recepción.</p>
           <div className="flex items-center justify-between">
             <p className="text-sm text-muted-foreground">
               {discordIsEditing ? "Edita el contenido antes de enviar" : "Revisa el contenido antes de enviar a Discord"}
@@ -769,7 +800,7 @@ function DigestList() {
         open={digestToDeliver !== null}
         onOpenChange={(open) => !open && setDigestToDeliver(null)}
         title={`Confirmar entrega de la versión #${digestToDeliver?.id ?? ""}`}
-        description={`Confirma solo si tú u otra persona entregaste este resumen de ${digestToDeliver?.client_name || "este cliente"} fuera de The Agency. Se puede corregir desde el editor.`}
+        description={`Confirma solo si tú u otra persona entregaste este reporte de ${digestToDeliver?.client_name || "este cliente"} fuera de The Agency. Se puede corregir desde el editor.`}
         confirmLabel="Confirmar entrega"
         tone="default"
         onConfirm={() => {
@@ -781,8 +812,8 @@ function DigestList() {
       <ConfirmDialog
         open={digestToDelete !== null}
         onOpenChange={(open) => !open && setDigestToDelete(null)}
-        title="Eliminar resumen"
-        description={`¿Eliminar el resumen de ${digestToDelete?.client_name || "este cliente"}? Esta acción no se puede deshacer.`}
+        title="Eliminar reporte"
+        description={`¿Eliminar el reporte de ${digestToDelete?.client_name || "este cliente"}? Esta acción no se puede deshacer.`}
         confirmLabel="Eliminar"
         onConfirm={() => {
           if (digestToDelete) deleteMutation.mutate(digestToDelete.id)

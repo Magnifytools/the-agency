@@ -128,7 +128,7 @@ interface Props {
   onIncludeChange: (value: boolean) => void
 }
 
-/** Bloque de Search Console del resumen mensual: cifras y si se incluye (también en el PDF). */
+/** Bloque de Search Console del reporte mensual: cifras y si se incluye (también en el PDF). */
 export function DigestSeoPanel({ seo, include, canWrite, onIncludeChange }: Props) {
   return (
     <Card>
@@ -141,7 +141,7 @@ export function DigestSeoPanel({ seo, include, canWrite, onIncludeChange }: Prop
           {seo.status === "ok" && (
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={include} disabled={!canWrite} onChange={(e) => onIncludeChange(e.target.checked)} />
-              Incluir en el resumen
+              Incluir en el reporte
             </label>
           )}
         </div>
@@ -183,7 +183,7 @@ export function DigestSeoPanel({ seo, include, canWrite, onIncludeChange }: Prop
           </>
         ) : (
           <p role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm">
-            Este resumen mensual no lleva el bloque de Search Console. {digestSeoUnavailableReason(seo)}
+            Este reporte mensual no lleva el bloque de Search Console. {digestSeoUnavailableReason(seo)}
           </p>
         )}
       </CardContent>

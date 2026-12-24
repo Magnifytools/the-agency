@@ -60,11 +60,11 @@ export function OperationsRow({ operations, isError, onRetry }: Props) {
     more: { label: "Ver cartera", to: "/clients" }, alert: clients.count > 0,
   })
   if (digests) indicators.push({
-    key: "digests", icon: FileText, label: "Resúmenes sin entregar", value: digests.count,
+    key: "digests", icon: FileText, label: "Reportes sin entregar", value: digests.count,
     subtitle: `de ${digests.month}`,
-    tooltip: "Clientes con resumen mensual sin entrega al cliente confirmada.",
+    tooltip: "Clientes con reporte mensual sin entrega al cliente confirmada.",
     items: digests.items.map((d) => ({ key: d.id, label: d.name, to: `/digests?client_id=${d.id}&period_start=${digests.period_start}&period_end=${digests.period_end}` })),
-    more: { label: "Ver resúmenes", to: "/digests" }, alert: digests.count > 0,
+    more: { label: "Ver reportes", to: "/digests" }, alert: digests.count > 0,
   })
   if (!indicators.length) return null
 

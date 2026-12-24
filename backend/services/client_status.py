@@ -292,7 +292,7 @@ async def _ready_to_deliver(db, client_id: int, policy: ClientReportPolicy | Non
 
 
 _DIGEST_WORST = {"ok": 0, "due": 1, "late": 2}
-_CADENCE_NAME = {"monthly": "el informe mensual", "weekly": "el seguimiento semanal"}
+_CADENCE_NAME = {"monthly": "el reporte mensual", "weekly": "el reporte semanal"}
 
 
 def _digest_signals(

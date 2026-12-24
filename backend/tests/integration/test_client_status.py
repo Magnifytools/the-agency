@@ -105,9 +105,9 @@ async def test_monthly_summary_due_then_late_then_ok(db_session, admin_user):
     due = await _row(db_session, client, today=date(2026, 10, 3))   # septiembre cerrado hace 3 días
     late = await _row(db_session, client, today=date(2026, 10, 9))  # más de 5 días
     assert due["digest"]["state"] == "due" and due["status"] == "watch"
-    assert "Toca enviar el informe mensual" in due["reasons"]
+    assert "Toca enviar el reporte mensual" in due["reasons"]
     assert late["digest"]["state"] == "late" and late["status"] == "act"
-    assert "El informe mensual está atrasado" in late["reasons"]
+    assert "El reporte mensual está atrasado" in late["reasons"]
 
     # La etiqueta "sent" sin entrega externa confirmada no cuenta.
     db_session.add(WeeklyDigest(client_id=client.id, period_start=date(2026, 9, 1),
@@ -138,12 +138,12 @@ async def test_both_cadences_give_one_signal_each_and_digest_is_the_worst(db_ses
     assert [(d["cadence"], d["state"]) for d in row["digests"]] == [("monthly", "ok"), ("weekly", "late")]
     assert row["digests"][1]["last_sent_period_end"] == "2026-10-04"
     assert row["digest"]["cadence"] == "weekly" and row["digest"]["state"] == "late"
-    assert "El seguimiento semanal está atrasado" in row["reasons"]
+    assert "El reporte semanal está atrasado" in row["reasons"]
     assert row["status"] == "act"
 
     due = await _row(db_session, client, today=date(2026, 10, 19))
     assert [(d["cadence"], d["state"]) for d in due["digests"]] == [("monthly", "ok"), ("weekly", "due")]
-    assert "Toca enviar el seguimiento semanal" in due["reasons"]
+    assert "Toca enviar el reporte semanal" in due["reasons"]
 
 
 async def test_policy_with_both_cadences_off_has_no_digest_signal(db_session):
@@ -354,5 +354,5 @@ async def test_ready_uses_the_week_only_when_the_weekly_is_the_only_cadence(db_s
     ])
     await db_session.flush()
     assert (await _ready(db_session, weekly))["since"] == "2026-10-12"
-    # Con las dos cadencias manda el informe mensual.
+    # Con las dos cadencias manda el reporte mensual.
     assert (await _ready(db_session, both))["since"] == "2026-09-01"

@@ -76,5 +76,5 @@ it("without reading digests the link can be seen but not managed", async () => {
   expect(await screen.findByRole("status")).toHaveTextContent("Activo desde")
   expect(screen.queryByRole("button", { name: "Revocar" })).not.toBeInTheDocument()
   expect(screen.queryByRole("button", { name: "Regenerar enlace" })).not.toBeInTheDocument()
-  expect(screen.getByText(/hace falta poder editar clientes y leer resúmenes/)).toBeInTheDocument()
+  expect(screen.getByText(/hace falta poder editar clientes y leer reportes/)).toBeInTheDocument()
 })

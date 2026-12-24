@@ -29,8 +29,8 @@ export function LocalReportHistory({ clientId }: { clientId: number | "" }) {
     getNextPageParam: (last, pages) => last.length === PAGE ? pages.length * PAGE : undefined,
   })
   const reports = query.data?.pages.flat() ?? []
-  // Sin ninguno (y sin filtro que lo explique) la sección no aporta nada.
-  if (query.isSuccess && reports.length === 0 && !clientId) return null
+  // Sin ninguno la sección no aporta nada: casi ningún cliente lleva este informe.
+  if (query.isSuccess && reports.length === 0) return null
 
   return <section className="space-y-3" aria-labelledby="local-report-history">
     <div>
@@ -52,7 +52,6 @@ export function LocalReportHistory({ clientId }: { clientId: number | "" }) {
           <TableBody>
             {query.isPending ? <TableRow><TableCell colSpan={5} className="text-center py-6"><Loader2 className="w-6 h-6 mx-auto animate-spin opacity-40" /></TableCell></TableRow>
               : query.isError && reports.length === 0 ? <TableRow><TableCell colSpan={5}><div role="alert" className="py-4 text-center">No se pudieron cargar los informes SEO local. <Button variant="outline" size="sm" onClick={() => void query.refetch()}>Reintentar</Button></div></TableCell></TableRow>
-              : reports.length === 0 ? <TableRow className="hover:bg-transparent"><TableCell colSpan={5} className="py-6 text-center text-sm text-muted-foreground">Este cliente no tiene informes SEO local.</TableCell></TableRow>
               : reports.map((report) => <Row key={report.id} report={report} />)}
           </TableBody>
         </Table>

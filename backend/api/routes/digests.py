@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import logging
 from datetime import date, datetime, timezone
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response
 from sqlalchemy import exists, or_, select, union_all
@@ -62,6 +62,8 @@ from backend.services.digest_generator import (
 from backend.services import digest_kpis, digest_seo_detail
 from backend.services.digest_pdf import digest_pdf
 from backend.services.digest_periods import (
+    period_cadence,
+    period_cadence_sql,
     canonicalize_digest_content,
     resolve_digest_period,
 )
@@ -259,14 +261,14 @@ def _stored_context(raw_context: dict | None) -> dict | None:
 
 def _generation_rejection(reason: str) -> HTTPException:
     messages = {
-        "policy_missing": "Este cliente no tiene configurada la preparación de resúmenes. Pide a un administrador que asigne frecuencia y responsable en Cliente → Resúmenes.",
-        "policy_changed": "La configuración de este resumen cambió. Actualiza la selección antes de reintentar.",
-        "responsible_unavailable": "El responsable configurado ya no puede preparar resúmenes. Revisa la configuración del cliente.",
+        "policy_missing": "Este cliente no tiene configurada la preparación de reportes. Pide a un administrador que asigne frecuencia y responsable en Cliente → Reportes.",
+        "policy_changed": "La configuración de este reporte cambió. Actualiza la selección antes de reintentar.",
+        "responsible_unavailable": "El responsable configurado ya no puede preparar reportes. Revisa la configuración del cliente.",
         "generation_key_conflict": "Esta clave de recuperación pertenece a otra intención. Recarga antes de intentarlo de nuevo.",
-        "permission_changed": "Ya no tienes permiso para preparar este resumen.",
-        "already_exists": "Ya existe un resumen para esta cohorte y período.",
-        "source_catalog_missing": "No se pudieron identificar las fuentes del resumen.",
-        "sources_changed": "Los hechos del resumen cambiaron mientras se preparaba. Puedes reintentar con la misma clave.",
+        "permission_changed": "Ya no tienes permiso para preparar este reporte.",
+        "already_exists": "Ya existe un reporte para esta cohorte y período.",
+        "source_catalog_missing": "No se pudieron identificar las fuentes del reporte.",
+        "sources_changed": "Los hechos del reporte cambiaron mientras se preparaba. Puedes reintentar con la misma clave.",
     }
     status = 403 if reason == "permission_changed" else 409
     return HTTPException(
@@ -275,7 +277,7 @@ def _generation_rejection(reason: str) -> HTTPException:
             "code": reason,
             "message": messages.get(
                 reason,
-                "El contexto del resumen ha cambiado. Recarga antes de reintentar.",
+                "El contexto del reporte ha cambiado. Recarga antes de reintentar.",
             ),
         },
     )
@@ -311,6 +313,7 @@ def _to_response(
         client_name=digest.client.name if digest.client else None,
         period_start=digest.period_start,
         period_end=digest.period_end,
+        cadence=period_cadence(digest.period_start, digest.period_end),
         status=digest.status,
         tone=digest.tone,
         content=content,
@@ -380,7 +383,7 @@ async def generate_digest(
             status_code=502,
             detail={
                 "code": "invalid_provider_response",
-                "message": "El proveedor devolvió un resumen no válido.",
+                "message": "El proveedor devolvió un reporte no válido.",
             },
         )
     except Exception as exc:
@@ -394,7 +397,7 @@ async def generate_digest(
             status_code=502,
             detail={
                 "code": "provider_failed",
-                "message": "No se pudo generar el resumen.",
+                "message": "No se pudo generar el reporte.",
             },
         )
     await db.commit()
@@ -467,6 +470,7 @@ async def _confirmed_deliveries(db: AsyncSession, ids: list[int]) -> dict[int, t
 async def list_digests(
     client_id: Optional[int] = Query(None),
     status: Optional[DigestStatus] = Query(None),
+    cadence: Optional[Literal["weekly", "monthly"]] = Query(None, description="Reporte semanal o mensual, por su periodo"),
     period_from: Optional[date] = Query(None, description="YYYY-MM-DD"),
     period_to: Optional[date] = Query(None, description="YYYY-MM-DD"),
     limit: int = Query(20, ge=1, le=100),
@@ -483,6 +487,8 @@ async def list_digests(
         query = query.where(WeeklyDigest.client_id == client_id)
     if status:
         query = query.where(WeeklyDigest.status == status)
+    if cadence:
+        query = query.where(period_cadence_sql(WeeklyDigest.period_start, WeeklyDigest.period_end) == cadence)
     if period_from:
         query = query.where(WeeklyDigest.period_start >= period_from)
     if period_to:
@@ -665,7 +671,7 @@ async def update_digest(
                 422,
                 detail={
                     "code": "generation_key_required",
-                    "message": "Recarga el resumen y reintenta el cambio de tono para conservar una clave de recuperación.",
+                    "message": "Recarga el reporte y reintenta el cambio de tono para conservar una clave de recuperación.",
                 },
             )
         if not digest.raw_context:
@@ -704,7 +710,7 @@ async def update_digest(
                 status_code=502,
                 detail={
                     "code": "invalid_provider_response",
-                    "message": "El proveedor devolvió un resumen no válido.",
+                    "message": "El proveedor devolvió un reporte no válido.",
                 },
             )
         except Exception as exc:
@@ -718,7 +724,7 @@ async def update_digest(
                 status_code=502,
                 detail={
                     "code": "provider_failed",
-                    "message": "No se pudo regenerar el resumen.",
+                    "message": "No se pudo regenerar el reporte.",
                 },
             )
         await db.commit()
@@ -904,10 +910,10 @@ async def build_pdf_or_error(digest: WeeklyDigest, client_name: str, *,
     try:
         return await digest_pdf(digest, client_name, seo=seo, kpis=kpis)
     except TimeoutError:
-        logger.warning("PDF del resumen %s: tiempo agotado", digest.id)
+        logger.warning("PDF del reporte %s: tiempo agotado", digest.id)
         raise HTTPException(status_code=504, detail="El PDF ha tardado demasiado. Inténtalo de nuevo.")
     except ValueError:
-        raise HTTPException(status_code=400, detail="Este resumen no tiene contenido para el PDF")
+        raise HTTPException(status_code=400, detail="Este reporte no tiene contenido para el PDF")
 
 
 @router.get("/{digest_id}/pdf")
@@ -958,7 +964,7 @@ async def delete_digest(
             status_code=409,
             detail={
                 "code": "traceability_required",
-                "message": "Este resumen tiene evidencia de distribución y no se puede eliminar",
+                "message": "Este reporte tiene evidencia de distribución y no se puede eliminar",
             },
         )
 

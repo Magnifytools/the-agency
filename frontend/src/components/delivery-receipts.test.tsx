@@ -113,14 +113,14 @@ describe("Delivery receipts", () => {
     mock.listManual.mockResolvedValue([receipt({
       source_kind: "communication",
       source_id: 43,
-      title: "Resumen diario",
+      title: "Reporte diario",
       destination_label: "#equipo",
     })])
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(<QueryClientProvider client={client}><ManualDeliveryReceipts kind="daily_summary" /></QueryClientProvider>)
 
     expect(await screen.findByRole("status")).toHaveTextContent("En cola")
-    expect(screen.getByText(/Resumen diario · #equipo/)).toBeInTheDocument()
+    expect(screen.getByText(/Reporte diario · #equipo/)).toBeInTheDocument()
     expect(mock.listManual).toHaveBeenCalledWith("daily_summary", undefined)
   })
 
@@ -178,7 +178,7 @@ it("opens the exact receipt and links its reviewed replacement without querying 
   render(<QueryClientProvider client={client}><SingleDeliveryReceipt deliveryId="receipt-1" /></QueryClientProvider>)
   fireEvent.click(await screen.findByRole("button", { name: "Revisar posible reenvío" }))
   expect(mock.get).toHaveBeenCalledWith("receipt-1")
-  expect(screen.getByRole("link", { name: "Abrir resumen de origen" })).toHaveAttribute("href", "/digests/9/edit")
+  expect(screen.getByRole("link", { name: "Abrir reporte de origen" })).toHaveAttribute("href", "/digests/9/edit")
   expect(mock.list).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole("checkbox"))
   fireEvent.click(screen.getByRole("button", { name: "Crear nuevo envío de este texto" }))

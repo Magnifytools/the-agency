@@ -46,7 +46,7 @@ export function digestSeoUnavailableReason(seo: Exclude<DigestSeo, { status: "ok
     case "not_synced":
       return gscErrorLabel(seo.error_code) ?? "La propiedad aún no se ha importado. Se hará en la próxima pasada diaria."
     case "incomplete":
-      return `Google todavía no tiene datos finales de todo el mes${seo.last_data_date ? ` (último día con datos: ${formatDay(seo.last_data_date)})` : ""}. Vuelve a generar el resumen en un par de días.`
+      return `Google todavía no tiene datos finales de todo el mes${seo.last_data_date ? ` (último día con datos: ${formatDay(seo.last_data_date)})` : ""}. Vuelve a generar el reporte en un par de días.`
     case "no_data":
       return "Search Console no tiene datos de este mes para la propiedad."
   }

@@ -21,7 +21,7 @@ function renderFacts(context: Record<string, unknown>) { return render(<MemoryRo
 beforeEach(() => { auth.canReadTasks = true; auth.canReadProjects = true })
 describe("DigestFacts", () => {
   it("presents V2 totals, bounded samples and separate project buckets", async () => {
-    renderFacts(v2); await userEvent.click(screen.getByText("Hechos fuente del resumen"))
+    renderFacts(v2); await userEvent.click(screen.getByText("Hechos fuente del reporte"))
     expect(screen.getByText("12 en total · mostrando 10")).toBeInTheDocument()
     expect(screen.getByText("Progreso al generar: 75% · no corresponde solo al período")).toBeInTheDocument()
     expect(screen.getByText(/30 min reales registrados históricamente sobre plantillas/)).toBeInTheDocument()
@@ -34,23 +34,23 @@ describe("DigestFacts", () => {
     expect(screen.getAllByText(/fecha registrada dentro del período/).length).toBeGreaterThan(0)
   })
   it("does not expose task links without tasks read permission", async () => {
-    auth.canReadTasks = false; renderFacts(v2); await userEvent.click(screen.getByText("Hechos fuente del resumen"))
+    auth.canReadTasks = false; renderFacts(v2); await userEvent.click(screen.getByText("Hechos fuente del reporte"))
     expect(screen.getByText("Hecho 1")).toBeInTheDocument(); expect(screen.queryByRole("link", { name: "Hecho 1" })).not.toBeInTheDocument()
   })
   it("does not expose project links without projects read permission", async () => {
-    auth.canReadProjects = false; renderFacts(v2); await userEvent.click(screen.getByText("Hechos fuente del resumen"))
+    auth.canReadProjects = false; renderFacts(v2); await userEvent.click(screen.getByText("Hechos fuente del reporte"))
     expect(screen.getByText("Web")).toBeInTheDocument(); expect(screen.queryByRole("link", { name: "Web" })).not.toBeInTheDocument()
   })
   it("renders legacy facts without inventing project grouping", async () => {
     const pending = Array.from({ length: 10 }, (_, index) => ({ id: 71 + index, title: `Pendiente legado ${index + 1}` }))
     renderFacts({ client_name: "Anterior", project_name: "Proyecto antiguo", project_progress: 40, completed_tasks: [{ id: 70, title: "Hecho legado" }], in_progress_tasks: [], pending_tasks: pending, total_minutes: 90, pending_followups: [] })
-    await userEvent.click(screen.getByText("Hechos fuente del resumen"))
+    await userEvent.click(screen.getByText("Hechos fuente del reporte"))
     expect(screen.getByText(/muestras sin totales conocidos/)).toBeInTheDocument(); expect(screen.getByText("Progreso histórico de Proyecto antiguo")).toBeInTheDocument()
     expect(screen.getByText("11 tareas en la muestra guardada")).toBeInTheDocument(); expect(screen.queryByText(/en total/)).not.toBeInTheDocument()
     expect(screen.getByRole("link", { name: "Hecho legado" })).toHaveAttribute("href", "/tasks?task=70")
   })
   it("keeps unsupported context available as technical fallback", async () => {
-    renderFacts({ future_shape: { preserved: true } }); await userEvent.click(screen.getByText("Hechos fuente del resumen")); await userEvent.click(screen.getByText("Ver datos técnicos no reconocidos"))
+    renderFacts({ future_shape: { preserved: true } }); await userEvent.click(screen.getByText("Hechos fuente del reporte")); await userEvent.click(screen.getByText("Ver datos técnicos no reconocidos"))
     expect(screen.getByText(/future_shape/)).toBeInTheDocument(); expect(screen.getByText(/preserved/)).toBeInTheDocument()
   })
 })

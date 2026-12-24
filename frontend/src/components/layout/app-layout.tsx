@@ -156,7 +156,7 @@ export function AppLayout() {
           <Link key={area.id} to={area.links[0].to} aria-current={currentArea === area.id ? "page" : undefined}
             className={cn("flex flex-col items-center justify-center w-full h-full gap-1", currentArea === area.id ? "text-brand" : "text-muted-foreground")}>
             <area.icon className="h-5 w-5" />
-            <span className="text-[10px] font-medium">{area.label}</span>
+            <span className="text-[10px] font-medium">{area.mobileLabel ?? area.label}</span>
           </Link>
         ))}
       </nav>

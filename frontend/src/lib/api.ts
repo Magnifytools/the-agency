@@ -869,7 +869,7 @@ export const bankImportApi = {
 
 // --- Weekly Digests ---
 export const digestsApi = {
-  list: (params?: { client_id?: number; status?: string; period_from?: string; period_to?: string; limit?: number; offset?: number }) =>
+  list: (params?: { client_id?: number; status?: string; cadence?: "weekly" | "monthly"; period_from?: string; period_to?: string; limit?: number; offset?: number }) =>
     api.get<Digest[]>("/digests", { params }).then((r) => r.data),
   get: (id: number) => api.get<Digest>(`/digests/${id}`).then((r) => r.data),
   recoverGeneration: (generationKey: string) => api.get<Digest>(`/digests/generation/${generationKey}`).then((r) => r.data),

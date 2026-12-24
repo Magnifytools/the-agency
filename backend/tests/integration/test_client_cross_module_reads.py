@@ -184,4 +184,4 @@ async def test_client_activity_events_link_to_what_they_describe(db_session, adm
     assert by_type["task_completed"]["link_url"] == f"/tasks?id={task.id}"
     assert by_type["task_created"]["link_url"] == f"/tasks?id={task.id}"
     assert by_type["digest"]["link_url"] == f"/digests/{weekly.id}/edit"
-    assert by_type["digest"]["title"] == "Seguimiento semanal (borrador)"
+    assert by_type["digest"]["title"] == "Reporte semanal (borrador)"

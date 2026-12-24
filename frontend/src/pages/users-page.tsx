@@ -31,7 +31,7 @@ const ALL_MODULES: { key: string; label: string; group: string; hint: string }[]
   { key: "tasks", label: "Tareas", group: "General", hint: "Crear, editar y gestionar tareas" },
   { key: "timesheet", label: "Timesheet", group: "General", hint: "Timer, time entries y registro de horas" },
   { key: "pm", label: "PM", group: "General", hint: "Vista de project manager y asignaciones" },
-  { key: "digests", label: "Digests", group: "General", hint: "Resúmenes semanales con IA para clientes" },
+  { key: "digests", label: "Reportes", group: "General", hint: "Reporte semanal y mensual de cada cliente" },
   { key: "communications", label: "Comunicaciones", group: "General", hint: "Seguimiento de emails y contactos" },
   { key: "credentials", label: "Accesos", group: "General", hint: "Contraseñas compartidas: sólo ve las que le compartan" },
   { key: "web", label: "Webs", group: "General", hint: "Disponibilidad de las webs: ver (lectura) y gestionar URLs (escritura). Slack, sólo admin" },

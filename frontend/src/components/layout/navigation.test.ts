@@ -3,17 +3,18 @@ import { activeArea, activeAreaLink, navigationFor } from "./navigation"
 vi.mock("@/lib/hidden-modules", () => ({ isHidden: (name: string) => ["finance", "capacity", "reports", "leads", "growth", "proposals", "discord"].includes(name) }))
 
 describe("agency areas and permission boundaries", () => {
-  it("gives five areas to an admin without exposing hidden modules", () => {
+  it("gives six areas to an admin without exposing hidden modules", () => {
     const areas = navigationFor(() => true, true)
-    expect(areas.map((area) => area.label)).toEqual(["Hoy", "Trabajo", "Clientes", "Resúmenes", "Ajustes"])
+    expect(areas.map((area) => area.label)).toEqual(["Hoy", "Trabajo", "Clientes", "Reportes", "Update interno", "Ajustes"])
     expect(areas[0].links[0].to).toBe("/tasks?view=my_day")
     expect(areas.flatMap((area) => area.links).some((link) => link.to === "/finance")).toBe(false)
     expect(areas.find((area) => area.id === "settings")?.links.some((link) => link.to === "/users")).toBe(true)
-    expect(areas.find((area) => area.id === "summaries")?.links.some((link) => link.to === "/users")).toBe(false)
+    expect(areas.find((area) => area.id === "reports")?.links.map((link) => link.to)).toEqual(["/digests"])
+    expect(areas.find((area) => area.id === "update")?.links.map((link) => link.to)).toEqual(["/dailys"])
   })
   it("keeps only authorized destinations and selects the first available work surface", () => {
     const areas = navigationFor((module) => module === "projects", false)
-    expect(areas.map((area) => area.id)).toEqual(["today", "work", "summaries", "settings"])
+    expect(areas.map((area) => area.id)).toEqual(["today", "work", "update", "settings"])
     expect(areas[0].links).toEqual([{ to: "/incidents", label: "Alertas" }])
     expect(areas.find(area => area.id === "work")?.links[0].to).toBe("/projects")
     expect(areas.flatMap((area) => area.links).some((link) => ["/users", "/clients", "/tasks?view=tareas", "/digests"].includes(link.to))).toBe(false)
@@ -35,7 +36,8 @@ describe("agency areas and permission boundaries", () => {
     expect(activeAreaLink("/tasks?view=my_day", "/tasks", "?view=weekly")).toBe(false)
     expect(activeAreaLink("/tasks?view=tareas", "/tasks", "?view=weekly")).toBe(true)
     expect(activeArea("/projects/17", "")).toBe("work")
-    expect(activeArea("/digests/19/edit", "")).toBe("summaries")
+    expect(activeArea("/digests/19/edit", "")).toBe("reports")
+    expect(activeArea("/dailys", "")).toBe("update")
     expect(activeArea("/users", "")).toBe("settings")
     expect(activeArea("/incidents", "")).toBe("today")
   })

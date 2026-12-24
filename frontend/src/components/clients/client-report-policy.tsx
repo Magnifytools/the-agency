@@ -18,8 +18,8 @@ const draftFrom = (policy: ReportPolicy): PolicyDraft => ({
 })
 // Cada cadencia se enciende por separado; el responsable es el mismo para las dos.
 const CADENCES = [
-  { field: "monthly_enabled", label: "Informe mensual", period: "mes anterior completo" },
-  { field: "weekly_enabled", label: "Seguimiento semanal", period: "última semana cerrada" },
+  { field: "monthly_enabled", label: "Reporte mensual", period: "mes anterior completo" },
+  { field: "weekly_enabled", label: "Reporte semanal", period: "última semana cerrada" },
 ] as const
 
 export function ClientReportPolicy({ clientId, clientName }: { clientId: number; clientName: string }) {
@@ -44,14 +44,14 @@ function PolicyPanel({ clientId, clientName }: { clientId: number; clientName: s
       void cache.invalidateQueries({ queryKey: ["digests"] })
       void cache.invalidateQueries({ queryKey: ["incidents"] })
       setDraft(null); setError(""); setConflict(null)
-      toast.success("Resúmenes del cliente guardados")
+      toast.success("Reportes del cliente guardados")
     },
     onError: (err) => {
       if (isAxiosError(err) && err.response?.status === 409 && err.response.data?.detail?.current) {
         setConflict(err.response.data.detail.current)
         setError("Otra persona cambió esta configuración. Revisa la versión actual antes de guardar.")
       } else if (isAxiosError(err) && err.response?.status === 422) {
-        setError("Elige un responsable activo con permiso para preparar resúmenes.")
+        setError("Elige un responsable activo con permiso para preparar reportes.")
         void candidates.refetch()
       } else {
         setError("No se pudo guardar. Tu selección se conserva; puedes volver a intentarlo.")
@@ -64,24 +64,24 @@ function PolicyPanel({ clientId, clientName }: { clientId: number; clientName: s
   return (
     <section className="space-y-5 rounded-xl border p-5 sm:p-6" aria-labelledby="client-report-heading">
       <div>
-        <h2 id="client-report-heading" className="text-lg font-semibold">Resúmenes de {clientName}</h2>
-        <p className="mt-1 text-sm text-muted-foreground">Elige qué resúmenes lleva y quién los prepara. La preparación y la entrega se revisan en Resúmenes.</p>
+        <h2 id="client-report-heading" className="text-lg font-semibold">Reportes de {clientName}</h2>
+        <p className="mt-1 text-sm text-muted-foreground">Elige qué reportes lleva y quién los prepara. La preparación y la entrega se revisan en Reportes.</p>
       </div>
       {policy.isPending ? <p role="status">Cargando configuración…</p> : policy.isError ? (
         <div className="space-y-2">
-          <p role={denied ? undefined : "alert"} className="text-sm text-muted-foreground">{denied ? "La configuración está disponible para el responsable asignado y los administradores." : "No se pudo cargar la configuración del resumen."}</p>
+          <p role={denied ? undefined : "alert"} className="text-sm text-muted-foreground">{denied ? "La configuración está disponible para el responsable asignado y los administradores." : "No se pudo cargar la configuración del reporte."}</p>
           {!denied && <Button variant="outline" onClick={() => void policy.refetch()}>Reintentar</Button>}
         </div>
       ) : current && !draft ? (
         <div className="space-y-3">
-          {!current.configured ? <p className="text-sm">Sin resúmenes configurados. Ningún resumen se preparará por este criterio hasta que lo configures.</p> : (
+          {!current.configured ? <p className="text-sm">Sin reportes configurados. Ningún reporte se preparará por este criterio hasta que lo configures.</p> : (
             <dl className="flex flex-wrap gap-x-10 gap-y-3 text-sm">
               {CADENCES.map(cadence => <div key={cadence.field}><dt className="text-muted-foreground">{cadence.label}</dt><dd className="font-medium">{current[cadence.field] ? `Activo · ${cadence.period}` : "No"}</dd></div>)}
               <div><dt className="text-muted-foreground">Responsable</dt><dd className="font-medium">{current.responsible_name || "Sin asignar"}</dd></div>
             </dl>
           )}
-          {current.enabled && (!current.responsible_active || !current.responsible_can_prepare) && <p role="alert" className="text-sm">El responsable ya no está disponible o no tiene permiso para preparar resúmenes. Un administrador debe revisar la asignación.</p>}
-          {isAdmin && <Button variant="outline" onClick={() => { setDraft(draftFrom(current)); setError(""); setConflict(null) }}>{current.configured ? "Cambiar resúmenes o responsable" : "Configurar resúmenes"}</Button>}
+          {current.enabled && (!current.responsible_active || !current.responsible_can_prepare) && <p role="alert" className="text-sm">El responsable ya no está disponible o no tiene permiso para preparar reportes. Un administrador debe revisar la asignación.</p>}
+          {isAdmin && <Button variant="outline" onClick={() => { setDraft(draftFrom(current)); setError(""); setConflict(null) }}>{current.configured ? "Cambiar reportes o responsable" : "Configurar reportes"}</Button>}
         </div>
       ) : null}
       {isAdmin && draft && (
@@ -101,7 +101,7 @@ function PolicyPanel({ clientId, clientName }: { clientId: number; clientName: s
           </fieldset>
         </form>
       )}
-      <Link className="inline-flex min-h-10 items-center text-sm font-medium text-brand hover:underline" to={`/digests?client_id=${clientId}`}>Abrir resúmenes de {clientName}</Link>
+      <Link className="inline-flex min-h-10 items-center text-sm font-medium text-brand hover:underline" to={`/digests?client_id=${clientId}`}>Abrir reportes de {clientName}</Link>
     </section>
   )
 }

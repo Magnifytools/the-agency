@@ -31,7 +31,7 @@ it("keeps a failed read distinct from an empty day and recovers the existing rec
 it("keeps another person's summary read-only without the personal closing link", async () => {
   api.list.mockResolvedValue([{ id: 8, status: "sent", raw_text: "Resumen del equipo" }])
   show(true)
-  await screen.findByText("Resumen de hoy enviado")
+  await screen.findByText("Cierre de hoy enviado")
   fireEvent.click(screen.getByRole("button", { name: "Ver texto" }))
   expect(screen.getByText("Resumen del equipo")).toBeInTheDocument()
   expect(screen.queryByRole("link")).not.toBeInTheDocument()

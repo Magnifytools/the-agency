@@ -185,7 +185,7 @@ SEO_TREND = {"up": "sube", "stable": "estable", "down": "baja", "drop_alert": "c
 
 DIGEST_STATUS = {"draft": "borrador", "reviewed": "revisado", "sent": "marcado como enviado"}
 
-DIGEST_CADENCE = {"monthly": "Informe mensual", "weekly": "Seguimiento semanal"}
+DIGEST_CADENCE = {"monthly": "Reporte mensual", "weekly": "Reporte semanal"}
 DIGEST_SIGNAL = {"ok": "al día", "due": "toca enviarlo", "late": "atrasado"}
 
 
@@ -251,7 +251,7 @@ def client_status_block(s: dict[str, Any]) -> list[str]:
     if digests is None:
         digests = [s["digest"]] if s.get("digest") else []
     for digest in digests:
-        label = DIGEST_CADENCE.get(digest.get("cadence"), "Resumen")
+        label = DIGEST_CADENCE.get(digest.get("cadence"), "Reporte")
         last = digest.get("last_sent_period_end")
         lines.append(f"{label}: {DIGEST_SIGNAL.get(digest.get('state'), digest.get('state'))}"
                      f" · periodo esperado hasta {digest.get('expected_period_end')}"
