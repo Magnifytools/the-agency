@@ -260,6 +260,8 @@ export interface SearchResults {
   leads: { id: number; company_name: string; contact_name: string | null; status: string }[]
   digests?: { id: number; client_name: string; period_start: string; period_end: string }[]
   notes?: { id: number; text: string; status: string }[]
+  /** Documentación de clientes. `drive`: la carpeta de Drive (id = cliente). */
+  docs?: { kind: "note" | "link" | "file" | "drive"; id: number; title: string; topic: string | null; url: string | null; client_id: number; client_name: string }[]
 }
 
 

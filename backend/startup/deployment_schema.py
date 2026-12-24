@@ -66,6 +66,7 @@ from backend.startup.digest_kpi_snapshot_schema import MIGRATION as DIGEST_KPI_S
 from backend.startup.project_phase_roadmap_schema import MIGRATION as PROJECT_PHASE_ROADMAP_MIGRATION
 from backend.startup.google_business_schema import MIGRATION as GOOGLE_BUSINESS_MIGRATION
 from backend.startup.seo_annotations_timeline_schema import MIGRATION as SEO_ANNOTATIONS_TIMELINE_MIGRATION
+from backend.startup.client_docs_schema import MIGRATION as CLIENT_DOCS_MIGRATION
 
 MIGRATIONS = (
     *schema_baseline.MIGRATIONS, JOB_RUNTIME_MIGRATION, INBOX_RECOVERY_MIGRATION,
@@ -99,6 +100,7 @@ MIGRATIONS = (
     PROJECT_PHASE_ROADMAP_MIGRATION,
     GOOGLE_BUSINESS_MIGRATION,
     SEO_ANNOTATIONS_TIMELINE_MIGRATION,
+    CLIENT_DOCS_MIGRATION,
 )
 EXPECTED_SCHEMA_VERSION = MIGRATIONS[-1].version
 

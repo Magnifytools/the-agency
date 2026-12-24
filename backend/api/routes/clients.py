@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import Date, case, cast, select, func, delete, update, or_, text
 from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import noload
+from sqlalchemy.orm import defer, noload
 
 from backend.db.database import get_db
 from backend.db.models import (
@@ -23,6 +23,7 @@ from backend.db.models import (
     BalanceSnapshot,
 )
 from backend.schemas.client import ClientCreate, ClientUpdate, ClientResponse, ClientDocumentResponse
+from backend.schemas.client_doc import ClientDocumentUpdate, clean_topic
 from backend.schemas.client_onboarding import ClientOnboardingCreate, ClientOnboardingResponse
 from backend.schemas.pagination import PaginatedResponse
 from backend.api.deps import require_module, require_admin
@@ -374,7 +375,7 @@ async def update_client(
         "monthly_budget", "status", "notes", "is_internal", "ga4_property_id",
         "gsc_url", "context",
         "vat_number", "slack_template", "brand_terms", "seo_page_groups",
-        "ga4_lead_events", "report_profile",
+        "ga4_lead_events", "report_profile", "drive_url",
     }
     for field, value in update_data.items():
         if field in _UPDATABLE_CLIENT_FIELDS:
@@ -688,7 +689,9 @@ async def list_documents(
     _: User = Depends(require_module("clients")),
 ):
     result = await db.execute(
-        select(ClientDocument).where(ClientDocument.client_id == client_id)
+        # Sin el contenido: el listado sólo enseña nombre, tema y tamaño.
+        select(ClientDocument).options(defer(ClientDocument.content))
+        .where(ClientDocument.client_id == client_id)
         .order_by(ClientDocument.created_at.desc())
     )
     return result.scalars().all()
@@ -699,6 +702,7 @@ async def upload_document(
     client_id: int,
     file: UploadFile = File(...),
     description: Optional[str] = Form(None),
+    topic: Optional[str] = Form(None, max_length=60),
     db: AsyncSession = Depends(get_db),
     _: User = Depends(require_module("clients", write=True)),
 ):
@@ -708,6 +712,7 @@ async def upload_document(
         client_id=client_id,
         name=file.filename or "documento",
         description=description,
+        topic=clean_topic(topic),
         mime_type=mime,
         size_bytes=len(content),
         content=content,
@@ -732,6 +737,26 @@ async def download_document(
     if not doc:
         raise HTTPException(404, "Documento no encontrado")
     return Response(content=doc.content, **stored_file_response_args(doc.name, doc.mime_type))
+
+
+@router.patch("/{client_id}/documents/{doc_id}", response_model=ClientDocumentResponse)
+async def update_document(
+    client_id: int,
+    doc_id: int,
+    body: ClientDocumentUpdate,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_module("clients", write=True)),
+):
+    doc = (await db.execute(
+        select(ClientDocument).options(defer(ClientDocument.content))
+        .where(ClientDocument.id == doc_id, ClientDocument.client_id == client_id)
+    )).scalar_one_or_none()
+    if not doc:
+        raise HTTPException(404, "Documento no encontrado")
+    for field, value in body.model_dump(exclude_unset=True).items():
+        setattr(doc, field, value)
+    await db.commit()
+    return doc
 
 
 @router.delete("/{client_id}/documents/{doc_id}", status_code=204)

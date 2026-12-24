@@ -7,7 +7,7 @@ import { clientsApi, projectsApi, holdedApi, clientStatusApi } from "@/lib/api"
 import type { TaskStatus } from "@/lib/types"
 import { isEnabled } from "@/lib/hidden-modules"
 import { Select } from "@/components/ui/select"
-import { ExternalLink, Settings } from "lucide-react"
+import { ExternalLink, FolderOpen, Settings } from "lucide-react"
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -30,6 +30,7 @@ import { ClientDigestVersions } from "@/components/clients/client-digest-version
 import { SeoControlTab } from "@/components/clients/seo-control/seo-control-tab"
 import { MetricsTab } from "@/components/clients/metrics/metrics-tab"
 import { LocalReportTab } from "@/components/clients/local-report/local-report-tab"
+import { ClientDocsTab } from "@/components/clients/docs/client-docs-tab"
 import { FichaTab } from "@/components/clients/ficha-tab"
 import { useAuth } from "@/context/auth-context"
 import { clientKeys, holdedKeys, projectKeys, timeKeys } from "@/lib/query-keys"
@@ -91,7 +92,7 @@ export default function ClientDetailPage() {
   const [creatingTask, setCreatingTask] = useState(false)
   const [whatIfOpen, setWhatIfOpen] = useState(false)
 
-  const validTabs = ["ficha", "contexto", "actividad", "tareas", "proyectos", "resumenes", "comunicaciones", "contactos", "panel", "tiempo", "control_seo", "ajustes", "facturas", "accesos", "web", "peticiones", "informe_local", "metricas"] as const
+  const validTabs = ["ficha", "contexto", "actividad", "tareas", "proyectos", "resumenes", "comunicaciones", "contactos", "panel", "tiempo", "control_seo", "ajustes", "facturas", "accesos", "web", "peticiones", "informe_local", "metricas", "documentacion"] as const
   type Tab = (typeof validTabs)[number]
 
   // Pestaña -> módulo que la sirve. Si el módulo está oculto, sus endpoints no
@@ -265,7 +266,7 @@ export default function ClientDetailPage() {
       ]} />
       <div className="flex items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <h1 className="text-2xl font-bold uppercase tracking-wide">{client.name}</h1>
             {statusBadge(client.status)}
             {client.is_internal && <Badge variant="outline" className="border-purple-500/50 text-purple-400">Interno</Badge>}
@@ -280,6 +281,27 @@ export default function ClientDetailPage() {
                 <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                 Abrir en Engine
               </a>
+            )}
+            {client.drive_url ? (
+              <a
+                href={client.drive_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Abrir su carpeta de Google Drive"
+                className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground hover:underline"
+              >
+                <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                Drive
+              </a>
+            ) : client.status !== "finished" && hasPermission("clients", true) && activeTab !== "documentacion" && (
+              <button
+                type="button"
+                onClick={() => setActiveTab("documentacion")}
+                className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground hover:underline"
+              >
+                <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                Añadir Drive
+              </button>
             )}
           </div>
           {client.company && <p className="text-muted-foreground">{client.company}</p>}
@@ -349,6 +371,7 @@ export default function ClientDetailPage() {
             key: "relacion",
             label: "Relación",
             tabs: [
+              "documentacion",
               "contexto",
               "contactos",
               ...(isTabVisible("accesos") ? (["accesos"] as TabKey[]) : []),
@@ -371,6 +394,7 @@ export default function ClientDetailPage() {
         const tabLabels: Record<TabKey, string> = {
           ficha: "Vista general",
           contexto: "Contexto",
+          documentacion: "Documentación",
           actividad: "Actividad",
           panel: "Horas y rentabilidad",
           tareas: "Tareas",
@@ -508,6 +532,7 @@ export default function ClientDetailPage() {
       )}
 
       {/* Tab: Contexto (historia editable + interlocutor) */}
+      {activeTab === "documentacion" && <ClientDocsTab client={client} />}
       {activeTab === "contexto" && (
         <FichaTab client={client} onNavigateToContacts={() => setActiveTab("contactos")} />
       )}

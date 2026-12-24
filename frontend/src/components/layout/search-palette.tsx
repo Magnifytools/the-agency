@@ -2,13 +2,14 @@ import { useState, useEffect, useRef, useCallback } from "react"
 import { useNavigate } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
 import { searchApi } from "@/lib/api"
-import { Building2, FolderKanban, CheckSquare, Target, Search, ClipboardList, Inbox, CornerDownRight } from "lucide-react"
+import { Building2, FolderKanban, CheckSquare, Target, Search, ClipboardList, Inbox, CornerDownRight, FileText } from "lucide-react"
 import { useAuth } from "@/context/auth-context"
 import { searchKeys } from "@/lib/query-keys"
 import { isEnabled } from "@/lib/hidden-modules"
 import { Dialog, DialogTitle } from "@/components/ui/dialog"
 import { navigationFor } from "@/components/layout/navigation"
 import { formatCivilDate } from "@/lib/dates"
+import { docHref } from "@/lib/client-docs"
 
 interface Props {
   open: boolean
@@ -55,7 +56,7 @@ function SearchPaletteDialog({ onOpenChange }: Omit<Props, "open">) {
   })
 
   // Build flat list of all results for keyboard nav
-  const allItems: { type: string; id: number | string; label: string; sub: string | null; href: string }[] = []
+  const allItems: { type: string; id: number | string; label: string; sub: string | null; href: string; external?: boolean }[] = []
   if (results && !isError && normalizedQuery.length >= 2) {
     if (searchableTypes.includes("clients")) {
       for (const c of results.clients) allItems.push({ type: "client", id: c.id, label: c.name, sub: c.company, href: `/clients/${c.id}` })
@@ -70,6 +71,15 @@ function SearchPaletteDialog({ onOpenChange }: Omit<Props, "open">) {
       for (const l of results.leads) allItems.push({ type: "lead", id: l.id, label: l.company_name, sub: l.contact_name, href: `/leads/${l.id}` })
     }
     for (const d of results.digests ?? []) allItems.push({ type: "digest", id: d.id, label: `Reporte de ${d.client_name}`, sub: `${formatCivilDate(d.period_start, { day: "numeric", month: "short" })} – ${formatCivilDate(d.period_end, { day: "numeric", month: "short", year: "numeric" })}`, href: `/digests/${d.id}/edit` })
+    if (searchableTypes.includes("clients")) {
+      for (const d of results.docs ?? []) {
+        const drive = d.kind === "drive"
+        allItems.push({
+          type: "doc", id: `${d.kind}-${d.id}`, label: d.title, sub: drive ? d.client_name : `${d.client_name} · ${d.topic ?? "General"}`,
+          href: d.kind === "drive" && d.url ? d.url : docHref(d.client_id, d.kind === "drive" ? "note" : d.kind, d.id), external: drive,
+        })
+      }
+    }
     for (const n of results.notes ?? []) allItems.push({ type: "note", id: n.id, label: n.text, sub: null, href: "/inbox" })
   }
   // "Ir a…" después de los resultados: las pantallas del menú cuyo nombre casa
@@ -85,9 +95,10 @@ function SearchPaletteDialog({ onOpenChange }: Omit<Props, "open">) {
   }
   const activeIndex = Math.min(selectedIndex, Math.max(allItems.length - 1, 0))
 
-  const handleNavigate = useCallback((href: string) => {
+  const handleNavigate = useCallback((href: string, external = false) => {
     onOpenChange(false)
-    navigate(href)
+    if (external) window.open(href, "_blank", "noopener,noreferrer")
+    else navigate(href)
   }, [navigate, onOpenChange])
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -99,7 +110,7 @@ function SearchPaletteDialog({ onOpenChange }: Omit<Props, "open">) {
       setSelectedIndex((i) => Math.max(i - 1, 0))
     } else if (e.key === "Enter" && allItems[activeIndex]) {
       e.preventDefault()
-      handleNavigate(allItems[activeIndex].href)
+      handleNavigate(allItems[activeIndex].href, allItems[activeIndex].external)
     }
   }
 
@@ -110,6 +121,7 @@ function SearchPaletteDialog({ onOpenChange }: Omit<Props, "open">) {
       case "task": return CheckSquare
       case "lead": return Target
       case "digest": return ClipboardList
+      case "doc": return FileText
       case "note": return Inbox
       case "goto": return CornerDownRight
       default: return Search
@@ -123,6 +135,7 @@ function SearchPaletteDialog({ onOpenChange }: Omit<Props, "open">) {
       case "task": return "Tareas"
       case "lead": return "Pipeline"
       case "digest": return "Reportes"
+      case "doc": return "Documentación"
       case "note": return "Por aclarar"
       case "goto": return "Ir a"
       default: return type
@@ -131,7 +144,7 @@ function SearchPaletteDialog({ onOpenChange }: Omit<Props, "open">) {
 
   // Group items by type for section headers
   const sections: { type: string; items: typeof allItems }[] = []
-  for (const type of ["client", "project", "task", "lead", "digest", "note", "goto"]) {
+  for (const type of ["client", "project", "task", "lead", "digest", "doc", "note", "goto"]) {
     const items = allItems.filter((i) => i.type === type)
     if (items.length > 0) sections.push({ type, items })
   }
@@ -183,7 +196,7 @@ function SearchPaletteDialog({ onOpenChange }: Omit<Props, "open">) {
                           className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-left transition-colors ${
                             isSelected ? "bg-brand/10 text-brand" : "text-foreground hover:bg-muted"
                           }`}
-                          onClick={() => handleNavigate(item.href)}
+                          onClick={() => handleNavigate(item.href, item.external)}
                           onMouseEnter={() => setSelectedIndex(idx)}
                         >
                           <span className="font-medium truncate">{item.label}</span>
@@ -199,7 +212,7 @@ function SearchPaletteDialog({ onOpenChange }: Omit<Props, "open">) {
         )}
 
         {normalizedQuery.length < 2 && (
-          <p className="px-4 pb-3 text-xs text-muted-foreground">Escribe al menos 2 caracteres para buscar clientes, tareas, reportes o notas.</p>
+          <p className="px-4 pb-3 text-xs text-muted-foreground">Escribe al menos 2 caracteres para buscar clientes, tareas, reportes, documentación o notas.</p>
         )}
       </div>
     </Dialog>

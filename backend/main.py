@@ -25,6 +25,7 @@ from backend.api.routes import (
     search, balance,
     inbox,
     suggestions,
+    client_docs,
     scope_requests,
     extension,
     google_calendar,
@@ -260,6 +261,8 @@ _CORE_ROUTERS = [
     holidays,
     # suggestions: el botón "Sugerencias o fallos" del shell, para todos.
     suggestions,
+    # client_docs: notas y enlaces de la documentación del cliente (módulo clients).
+    client_docs,
     # scope_requests: peticiones fuera de alcance (ficha del cliente, módulo clients).
     scope_requests,
     # time_blocks: bloques de trabajo con hora de Mi agenda (módulo tasks).

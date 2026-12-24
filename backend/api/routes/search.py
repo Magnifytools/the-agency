@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import String, literal, or_, select
+from sqlalchemy import String, and_, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.core.modules import is_enabled
 from backend.db.database import get_db
-from backend.db.models import User, UserRole, Client, Project, Task, Lead, InboxNote, WeeklyDigest
+from backend.db.models import User, UserRole, Client, ClientDocEntry, ClientDocument, Project, Task, Lead, InboxNote, WeeklyDigest
 from backend.services.digest_access import digest_visibility_clause
 from backend.api.deps import get_current_user
 
@@ -20,6 +20,68 @@ def _user_has_module(user: User, module: str) -> bool:
     if user.role == UserRole.admin:
         return True
     return any(p.module == module and p.can_read for p in user.permissions)
+
+
+_ACCENTS = ("áàäâéèëêíìïîóòöôúùüûñç", "aaaaeeeeiiiioooouuuunc")
+
+
+def _folded(column):
+    return func.translate(func.lower(func.coalesce(column, "")), *_ACCENTS)
+
+
+async def _search_docs(db: AsyncSession, q: str) -> list[dict]:
+    """Documentación de clientes: notas, enlaces, archivos y carpetas de Drive.
+
+    Cada palabra puede casar con el título, el texto, el tema o el cliente, sin
+    acentos ni mayúsculas: «contrato sage» encuentra el contrato de Sage. Sólo el
+    nombre del cliente no basta: saldría toda su documentación.
+    """
+    words = q.lower().translate(str.maketrans(*_ACCENTS)).split()[:6]
+    patterns = ["%" + w.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%" for w in words]
+
+    def matches(*columns, client=None):
+        folded = [_folded(column) for column in columns]
+        extra = [_folded(client)] if client is not None else []
+        return and_(
+            *[or_(*[text.like(pattern) for text in folded + extra]) for pattern in patterns],
+            or_(*[text.like(pattern) for pattern in patterns for text in folded]),
+        )
+
+    if not patterns:
+        return []
+    found: list[dict] = []
+    # «drive sage»: la carpeta del cliente.
+    drive = literal("carpeta de drive")
+    for row in (await db.execute(
+        select(Client.id, Client.name, Client.drive_url)
+        .where(Client.drive_url.is_not(None), matches(drive, client=Client.name))
+        .order_by(Client.name, Client.id).limit(5)
+    )).all():
+        found.append({"kind": "drive", "id": row.id, "title": "Carpeta de Drive", "topic": None,
+                      "url": row.drive_url, "client_id": row.id, "client_name": row.name})
+    for row in (await db.execute(
+        select(ClientDocEntry.id, ClientDocEntry.kind, ClientDocEntry.title, ClientDocEntry.topic,
+               ClientDocEntry.url, ClientDocEntry.client_id, Client.name.label("client_name"))
+        .join(Client, Client.id == ClientDocEntry.client_id)
+        .where(matches(ClientDocEntry.title, ClientDocEntry.body, ClientDocEntry.url, ClientDocEntry.topic, client=Client.name))
+        # Primero lo que casa por título.
+        .order_by(matches(ClientDocEntry.title).desc(), ClientDocEntry.pinned.desc(),
+                  ClientDocEntry.updated_at.desc(), ClientDocEntry.id.desc())
+        .limit(5)
+    )).all():
+        found.append({"kind": row.kind, "id": row.id, "title": row.title, "topic": row.topic,
+                      "url": row.url, "client_id": row.client_id, "client_name": row.client_name})
+    for row in (await db.execute(
+        select(ClientDocument.id, ClientDocument.name.label("title"), ClientDocument.topic,
+               ClientDocument.client_id, Client.name.label("client_name"))
+        .join(Client, Client.id == ClientDocument.client_id)
+        .where(matches(ClientDocument.name, ClientDocument.description, ClientDocument.topic, client=Client.name))
+        .order_by(ClientDocument.created_at.desc(), ClientDocument.id.desc())
+        .limit(5)
+    )).all():
+        found.append({"kind": "file", "id": row.id, "title": row.title, "topic": row.topic,
+                      "url": None, "client_id": row.client_id, "client_name": row.client_name})
+    return found
 
 
 @router.get("")
@@ -48,6 +110,8 @@ async def global_search(
         ]
     else:
         results["clients"] = []
+
+    results["docs"] = await _search_docs(db, q) if can_read_clients else []
 
     # Projects — requires "projects" module
     if _user_has_module(current_user, "projects"):
