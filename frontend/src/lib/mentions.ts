@@ -13,7 +13,8 @@ export function mentionName(user: Pick<User, "short_name" | "full_name">) {
 
 export function mentionCandidates(users: User[]): MentionCandidate[] {
   return users
-    .filter((user) => user.is_active)
+    // Quien sólo ve a su cliente no tiene campana ni comentarios: no le llegaría.
+    .filter((user) => user.is_active && !user.client_limited)
     .map((user) => ({ id: user.id, name: mentionName(user), fullName: user.full_name }))
     .filter((candidate) => candidate.name)
 }

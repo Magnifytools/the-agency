@@ -1,15 +1,16 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react"
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import UsersPage from "./users-page"
 
-const api = vi.hoisted(() => ({ list: vi.fn(), permissions: vi.fn(), updatePermissions: vi.fn(), impact: vi.fn(), update: vi.fn() }))
-vi.mock("@/lib/api", () => ({ usersApi: { list: api.list, getPermissions: api.permissions, updatePermissions: api.updatePermissions, deactivationImpact: api.impact, update: api.update, create: vi.fn() } }))
+const api = vi.hoisted(() => ({ list: vi.fn(), permissions: vi.fn(), updatePermissions: vi.fn(), impact: vi.fn(), update: vi.fn(), create: vi.fn(), clients: vi.fn() }))
+vi.mock("@/lib/api", () => ({ usersApi: { list: api.list, getAccess: api.permissions, updateAccess: api.updatePermissions, deactivationImpact: api.impact, update: api.update, create: api.create }, clientsApi: { listAll: api.clients } }))
 vi.mock("@/context/auth-context", () => ({ useAuth: () => ({ user: { id: 1, role: "admin" } }) }))
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 const user = (id: number, name: string) => ({ id, full_name: name, short_name: name, email: `${id}@test.local`, role: "member", is_active: true, hourly_rate: null, job_title: null, locality: null })
+const team = (permissions: { module: string; can_read: boolean; can_write: boolean }[]) => ({ client_ids: null, permissions })
 const page = (items: ReturnType<typeof user>[]) => ({ items, total: items.length, page: 1, page_size: 25 })
 
 function show(client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })) {
@@ -17,7 +18,7 @@ function show(client = new QueryClient({ defaultOptions: { queries: { retry: fal
 }
 
 describe("UsersPage safe reads", () => {
-  beforeEach(() => { vi.clearAllMocks(); api.list.mockResolvedValue(page([])); api.permissions.mockResolvedValue([]); api.impact.mockResolvedValue({ open_tasks: 0, portfolio_projects: 0 }) })
+  beforeEach(() => { vi.clearAllMocks(); api.list.mockResolvedValue(page([])); api.permissions.mockResolvedValue(team([])); api.clients.mockResolvedValue([{ id: 1, name: "Cliente Uno", status: "active" }, { id: 2, name: "Cliente Dos", status: "active" }, { id: 3, name: "Cliente Antiguo", status: "finished" }]); api.impact.mockResolvedValue({ open_tasks: 0, portfolio_projects: 0 }) })
 
   it("shows operational impact and requires confirmation before revoking access", async () => {
     api.list.mockResolvedValue(page([user(2, "Ana")]))
@@ -85,7 +86,7 @@ describe("UsersPage safe reads", () => {
   it("never exposes A permissions while B is denied and enables save only after B succeeds", async () => {
     api.list.mockResolvedValue(page([user(2, "Ana"), user(3, "Bea")]))
     api.permissions.mockImplementation((id: number) => id === 2
-      ? Promise.resolve([{ module: "clients", can_read: true, can_write: true }])
+      ? Promise.resolve(team([{ module: "clients", can_read: true, can_write: true }]))
       : Promise.reject({ response: { status: 403 } }))
     show()
     await screen.findAllByText("Ana")
@@ -96,7 +97,7 @@ describe("UsersPage safe reads", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("No se pudieron cargar los permisos")
     expect(screen.queryByRole("checkbox", { name: "Leer" })).not.toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Guardar permisos" })).not.toBeInTheDocument()
-    api.permissions.mockResolvedValueOnce([{ module: "tasks", can_read: true, can_write: false }])
+    api.permissions.mockResolvedValueOnce(team([{ module: "tasks", can_read: true, can_write: false }]))
     await userEvent.click(screen.getByRole("button", { name: "Reintentar" }))
     await waitFor(() => expect(screen.getAllByRole("checkbox", { name: "Leer" })[3]).toBeChecked())
     expect(screen.getByRole("button", { name: "Guardar permisos" })).toBeEnabled()
@@ -104,18 +105,65 @@ describe("UsersPage safe reads", () => {
 
   it("does not resend permissions for removed modules when saving", async () => {
     api.list.mockResolvedValue(page([user(2, "Ana")]))
-    api.permissions.mockResolvedValue([
+    api.permissions.mockResolvedValue(team([
       { module: "clients", can_read: true, can_write: true },
       { module: "billing", can_read: true, can_write: false },
-    ])
-    api.updatePermissions.mockResolvedValue([])
+    ]))
+    api.updatePermissions.mockResolvedValue(team([]))
     show()
     await screen.findAllByText("Ana")
     await userEvent.click(screen.getAllByRole("button", { name: "Permisos" })[0])
     await screen.findAllByRole("checkbox", { name: "Leer" })
     await userEvent.click(screen.getByRole("button", { name: "Guardar permisos" }))
-    await waitFor(() => expect(api.updatePermissions).toHaveBeenCalledWith(2, [
+    await waitFor(() => expect(api.updatePermissions).toHaveBeenCalledWith(2, team([
       { module: "clients", can_read: true, can_write: true },
+    ])))
+  })
+
+  it("limits a person to some clients and only the functions prepared for it", async () => {
+    api.list.mockResolvedValue(page([user(2, "Ana")]))
+    api.permissions.mockResolvedValue(team([
+      { module: "clients", can_read: true, can_write: true },
+      { module: "timesheet", can_read: true, can_write: true },
     ]))
+    api.updatePermissions.mockResolvedValue(team([]))
+    show()
+    await screen.findAllByText("Ana")
+    await userEvent.click(screen.getAllByRole("button", { name: "Permisos" })[0])
+    await userEvent.click(await screen.findByRole("radio", { name: /Sólo algunos/ }))
+    expect(screen.getByRole("button", { name: "Guardar permisos" })).toBeDisabled()
+    expect(await screen.findByRole("checkbox", { name: "Cliente Dos" })).toBeInTheDocument()
+    expect(screen.queryByRole("checkbox", { name: /Cliente Antiguo/ })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole("checkbox", { name: "Cliente Uno" }))
+    await userEvent.click(within(screen.getByRole("group", { name: "Tareas" })).getByRole("checkbox", { name: "Crear y cambiar estado" }))
+    await userEvent.click(screen.getByRole("button", { name: "Guardar permisos" }))
+    // Métricas se queda en sólo lectura y Horas no viaja: no está entre sus funciones.
+    await waitFor(() => expect(api.updatePermissions).toHaveBeenCalledWith(2, { client_ids: [1], permissions: [
+      { module: "clients", can_read: true, can_write: false },
+      { module: "tasks", can_read: true, can_write: true },
+    ] }))
+  })
+
+  it("invites a person already limited to a client, in one step", async () => {
+    api.create.mockResolvedValue(user(9, "Persona Externa"))
+    show()
+    await userEvent.click(await screen.findByRole("button", { name: /Invitar miembro/i }))
+    await userEvent.type(screen.getByLabelText("Nombre completo"), "Persona Externa")
+    await userEvent.type(screen.getByLabelText("Email"), "externa@cliente.test")
+    await userEvent.click(screen.getByRole("button", { name: "Generar" }))
+    await userEvent.click(screen.getByRole("radio", { name: /Sólo algunos/ }))
+    expect(screen.queryByLabelText("Rol")).not.toBeInTheDocument()
+    await userEvent.click(await screen.findByRole("checkbox", { name: "Cliente Uno" }))
+    await userEvent.click(within(screen.getByRole("group", { name: "Reportes" })).getByRole("checkbox", { name: "Leer" }))
+    await userEvent.click(screen.getByRole("button", { name: "Invitar" }))
+    await waitFor(() => expect(api.create).toHaveBeenCalled())
+    expect(api.create.mock.calls[0][0]).toMatchObject({ role: "member", client_ids: [1], permissions: [{ module: "digests", can_read: true, can_write: false }] })
+    expect(api.create.mock.calls[0][0].password).toHaveLength(16)
+  })
+
+  it("shows who has limited access in the list", async () => {
+    api.list.mockResolvedValue(page([{ ...user(2, "Ana"), client_limited: true, limited_client_ids: [1] } as ReturnType<typeof user>]))
+    show()
+    expect((await screen.findAllByText("Sólo 1 cliente")).length).toBeGreaterThan(0)
   })
 })

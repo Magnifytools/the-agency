@@ -100,6 +100,34 @@ finance_advisor, finance_import, finance_dashboard,
 admin_users, admin_settings
 ```
 
+## Acceso limitado por cliente y por función (28 dic 2026)
+- **Qué es**: una persona puede entrar limitada a unos clientes (alguien de fuera, p. ej.)
+  y, dentro de ellos, a unas funciones. Se elige en Equipo (al invitar o en Permisos):
+  «Todos» = del equipo, como siempre; «Sólo algunos» = limitada. Un admin no se limita (422).
+- **Datos** (migración `user_client_access_v1`): fila en `user_client_limits` = limitada;
+  `user_client_access` = sus clientes. Dos tablas a propósito: sin clientes (se borró el
+  último) NO ve nada, nunca vuelve a verlo todo. Las funciones son los permisos por módulo
+  de siempre (`LIMITED_MODULES`: clients = Métricas, digests = Reportes entregados, projects,
+  tasks, web; escribir sólo en tasks). No son columnas de `users` porque los tests de pasos
+  de esquema anteriores insertan usuarios con el ORM.
+- **Cerrado por defecto** (`services/client_access.py`, lo aplica `get_current_user`): de toda
+  la API sólo pasa lo que está en `LIMITED_ROUTES` (método + plantilla de ruta), y el
+  `{client_id}` de la ruta tiene que ser uno de los suyos (si no, 404). **Una ruta nueva
+  nace cerrada**: para abrirla, que cuelgue de `{client_id}`, que no devuelva importes,
+  horas, comentarios, notas internas ni borradores, y añadirla a `LIMITED_ROUTES`. Lo guarda
+  `test_client_access.py`, que recorre todas las rutas de la app. Un cliente que pasa a
+  Antiguo desaparece para la persona limitada.
+- **Su vista** (`pages/client-portal-page.tsx`, API `/api/portal`): `AppShell` la monta EN
+  LUGAR de la app entera (`cliente` y `seccion` en la URL). Crear una tarea avisa en la
+  campana a admins y responsables de proyectos activos del cliente. «En espera» se ve pero no
+  se elige.
+- **No es del equipo**: `is_team()` la deja fuera de capacidad, informes del equipo, reparto
+  y avisos de la extensión; tampoco se la puede @mencionar. Una consulta nueva que
+  recorra «las personas del equipo» lleva `is_team()`.
+- API de admins: `GET/PUT /api/users/{id}/access` (`{client_ids: null | [...], permissions}`,
+  clientes y funciones en una transacción) y `client_ids`/`permissions` en `POST /api/users`.
+- Fuera de la v1: Control SEO, Documentación, comentarios y cronómetro.
+
 ## Environment Variables (.env)
 - `DATABASE_URL` - PostgreSQL connection (default: postgresql+asyncpg://agency:agency@localhost:5432/the_agency)
 - `SECRET_KEY` - JWT signing key

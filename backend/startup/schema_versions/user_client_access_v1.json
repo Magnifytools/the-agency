@@ -1,0 +1,63 @@
+{
+  "version": "20261228_user_client_access_v1",
+  "statements": [
+    "CREATE TABLE IF NOT EXISTS user_client_limits (\n user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,\n created_at TIMESTAMPTZ NOT NULL DEFAULT now()\n)",
+    "CREATE TABLE IF NOT EXISTS user_client_access (\n user_id INTEGER NOT NULL REFERENCES user_client_limits(user_id) ON DELETE CASCADE,\n client_id INTEGER NOT NULL REFERENCES clients(id) ON DELETE CASCADE,\n PRIMARY KEY (user_id, client_id)\n)",
+    "CREATE INDEX IF NOT EXISTS ix_user_client_access_client ON user_client_access (client_id)"
+  ],
+  "columns": {
+    "user_client_limits": {
+      "user_id": [
+        "int4",
+        false,
+        null
+      ],
+      "created_at": [
+        "timestamptz",
+        false,
+        null
+      ]
+    },
+    "user_client_access": {
+      "user_id": [
+        "int4",
+        false,
+        null
+      ],
+      "client_id": [
+        "int4",
+        false,
+        null
+      ]
+    }
+  },
+  "primary_keys": {
+    "user_client_limits": [
+      "user_id"
+    ],
+    "user_client_access": [
+      "user_id",
+      "client_id"
+    ]
+  },
+  "foreign_keys": [
+    {
+      "table": "user_client_limits",
+      "column": "user_id",
+      "references": "users",
+      "on_delete": "c"
+    },
+    {
+      "table": "user_client_access",
+      "column": "user_id",
+      "references": "user_client_limits",
+      "on_delete": "c"
+    },
+    {
+      "table": "user_client_access",
+      "column": "client_id",
+      "references": "clients",
+      "on_delete": "c"
+    }
+  ]
+}

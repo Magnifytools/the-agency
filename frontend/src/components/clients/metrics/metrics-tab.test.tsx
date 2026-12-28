@@ -151,3 +151,11 @@ it("mide la velocidad al pulsar", async () => {
   fireEvent.click(screen.getByRole("button", { name: /Volver a medir/ }))
   await vi.waitFor(() => expect(mocks.pagespeed).toHaveBeenLastCalledWith(7, { strategy: "mobile", refresh: true }))
 })
+
+it("a quien no es del equipo no le enseña lo que falta por configurar", async () => {
+  mocks.summary.mockResolvedValue({ ...ok, key_metrics: [...ok.key_metrics, { ...ok.key_metrics[0], key: "sessions", label: "Visitas a la web", value: null }] })
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MetricsTab client={{ ...client, report_profile: null }} external /></QueryClientProvider>)
+  expect(await screen.findByText("Clics desde Google")).toBeInTheDocument()
+  expect(screen.queryByText("Visitas a la web")).not.toBeInTheDocument()
+  expect(document.body).not.toHaveTextContent(/Ajustes|Configuración|Tipo de informe|Sin propiedad/)
+})

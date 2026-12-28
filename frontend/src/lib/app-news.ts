@@ -22,6 +22,28 @@ export interface AppNews {
 
 export const APP_NEWS: AppNews[] = [
   {
+    id: "2026-12-acceso-por-cliente",
+    date: "2026-12-28",
+    title: "Novedad: dar acceso a alguien sólo a un cliente",
+    intro: "Ya se puede invitar a una persona de fuera para que vea únicamente uno o varios clientes, y dentro de ellos sólo lo que elijas.",
+    module: "admin_users",
+    items: [
+      {
+        title: "Se elige en Equipo",
+        body: "Al invitar, o en Permisos de alguien que ya está, marca «Sólo algunos», sus clientes y las funciones: Métricas, Reportes, Proyectos, Tareas y Web.",
+      },
+      {
+        title: "Entra en una vista propia",
+        body: "No ve la app del equipo ni a los demás clientes. Tampoco importes, horas, comentarios ni reportes sin entregar.",
+      },
+      {
+        title: "Ojo con Tareas",
+        body: "Quien tenga esa función lee el título y la descripción de todas las tareas del cliente. Revísalas antes de darla.",
+      },
+    ],
+    link: { label: "Ir a Equipo", href: "/users" },
+  },
+  {
     id: "2026-12-documentacion-cliente",
     date: "2026-12-24",
     title: "Novedad: la documentación de cada cliente, ordenada",

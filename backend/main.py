@@ -21,7 +21,7 @@ from backend.api.routes import (
     income, expenses, expense_categories, taxes, forecasts, advisor, sync, export,
     service_templates, dailys, contacts, activity, notifications, incidents, deliveries, communication_schedules,
     changes, commands,
-    client_bing, client_engine, client_dashboard, client_ga4, client_gbp, client_metrics, client_gsc, gbp, local_reports, local_report_list, client_seo, client_share_links, investments,
+    client_bing, client_engine, client_dashboard, client_ga4, client_gbp, client_metrics, client_gsc, gbp, local_reports, local_report_list, client_portal, client_seo, client_share_links, investments,
     search, balance,
     inbox,
     suggestions,
@@ -245,6 +245,8 @@ _CORE_ROUTERS = [
     local_reports, local_report_list,
     # client_share_links: el enlace de sólo lectura del cliente (/c/:token).
     client_share_links,
+    # client_portal: la vista de quien tiene el acceso limitado a unos clientes.
+    client_portal,
     # credentials: Accesos (contraseñas compartidas, cifradas con VAULT_KEY).
     credentials,
     # web_uptime: Webs, disponibilidad (monitor de caídas, módulo ``web``).

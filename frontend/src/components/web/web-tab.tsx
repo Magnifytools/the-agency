@@ -136,8 +136,8 @@ function ChangesSwitchCard({ clientId, enabled, canWrite }: { clientId: number; 
  * y sus últimas caídas. Leer = ver; escribir = gestionar URLs y "Probar ahora"
  * (que no cambia el estado: sólo informa).
  */
-function UptimeCard({ clientId, website }: Props) {
-  const { hasPermission } = useAuth()
+export function UptimeCard({ clientId, website }: Props) {
+  const { hasPermission, user } = useAuth()
   const canWrite = hasPermission("web", true)
   const qc = useQueryClient()
   const queryKey = webUptimeKey(clientId)
@@ -328,8 +328,8 @@ function UptimeCard({ clientId, website }: Props) {
         </ul>
 
         <p className="text-[11px] text-muted-foreground">
-          Se mira cada 5 minutos. Dos comprobaciones fallidas seguidas son una caída (avisa en Alertas y en el Slack
-          del cliente); un 401/403/429 es un bloqueo, no una caída.
+          Se mira cada 5 minutos. Dos comprobaciones fallidas seguidas son una caída
+          {user?.client_limited ? "." : " (avisa en Alertas y en el Slack del cliente); un 401/403/429 es un bloqueo, no una caída."}
         </p>
 
         <ConfirmDialog

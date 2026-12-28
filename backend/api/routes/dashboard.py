@@ -40,6 +40,7 @@ from backend.schemas.dashboard import (
 )
 from backend.api.deps import get_current_user, require_module, require_admin
 from backend.core.security import encrypt_vault_secret
+from backend.services.client_access import is_team
 from backend.services.csv_utils import build_csv_response
 from backend.core.modules import is_enabled
 from backend.services.operations_summary import operations_summary
@@ -565,7 +566,7 @@ async def get_capacity(
     ensure_source_access(current_user, "dashboard", "tasks")
     users_result = await db.execute(
         select(User.id, User.full_name, User.weekly_hours)
-        .where(User.is_active == True).order_by(User.full_name)
+        .where(User.is_active == True, is_team()).order_by(User.full_name)
     )
     users = users_result.all()
 
@@ -623,7 +624,7 @@ async def get_capacity_detail(
     ensure_source_access(current_user, "dashboard", "tasks", "clients")
     users_result = await db.execute(
         select(User.id, User.full_name, User.weekly_hours)
-        .where(User.is_active == True).order_by(User.full_name)
+        .where(User.is_active == True, is_team()).order_by(User.full_name)
     )
     users = users_result.all()
     user_ids = [u.id for u in users]
@@ -738,7 +739,7 @@ async def get_utilization(
 
     users_result = await db.execute(
         select(User.id, User.full_name, User.weekly_hours)
-        .where(User.is_active == True).order_by(User.full_name)
+        .where(User.is_active == True, is_team()).order_by(User.full_name)
     )
     users = users_result.all()
 
@@ -899,7 +900,7 @@ async def alerts_summary(
         lookback = today - timedelta(days=2)
     missing_daily_names: list[str] = []
     if lookback is not None:
-        active_users_query = select(User).where(User.is_active.is_(True), User.role != UserRole.admin)
+        active_users_query = select(User).where(User.is_active.is_(True), User.role != UserRole.admin, is_team())
         if not is_admin:
             active_users_query = active_users_query.where(User.id == current_user.id)
         active_users_result = await db.execute(active_users_query)
@@ -930,7 +931,7 @@ async def alerts_summary(
     # 3. Incomplete timesheets yesterday (< 6h on weekday)
     yesterday = today - timedelta(days=1)
     if timesheet_available and yesterday.weekday() < 5:  # Only check weekdays
-        all_users_query = select(User).where(User.is_active.is_(True), User.role != UserRole.admin)
+        all_users_query = select(User).where(User.is_active.is_(True), User.role != UserRole.admin, is_team())
         if not is_admin:
             all_users_query = all_users_query.where(User.id == current_user.id)
         all_users_result = await db.execute(all_users_query)

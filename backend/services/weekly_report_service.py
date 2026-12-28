@@ -19,6 +19,7 @@ from backend.db.models import (
     TimeEntry,
     User,
 )
+from backend.services.client_access import is_team
 from backend.services.temporal import business_today, civil_day_utc_bounds
 from backend.services.time_entry_dates import time_entry_civil_period
 from backend.startup.background_tasks import _is_qa_user
@@ -133,6 +134,7 @@ async def collect_weekly_report_facts(
                 User.email,
                 User.is_active,
                 User.weekly_hours,
+                is_team().label("team"),
             ).order_by(User.id)
         )
     ).all()
@@ -172,7 +174,8 @@ async def collect_weekly_report_facts(
         )
 
     members: list[WeeklyMember] = []
-    active_user_ids = {user_id for user_id, user in users.items() if user.is_active}
+    # Quien sólo ve un cliente (acceso limitado) no es capacidad del equipo.
+    active_user_ids = {user_id for user_id, user in users.items() if user.is_active and user.team}
     for user_id in sorted(active_user_ids | set(by_user)):
         user = users.get(user_id)
         if user is None:

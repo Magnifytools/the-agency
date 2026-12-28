@@ -4,6 +4,7 @@ from typing import Any, Optional
 
 from pydantic import BaseModel, EmailStr, Field
 from backend.db.models import UserRole
+from backend.schemas.permission import PermissionItem
 
 
 class UserCreate(BaseModel):
@@ -12,6 +13,9 @@ class UserCreate(BaseModel):
     full_name: str = Field(min_length=1, max_length=255)
     role: UserRole = UserRole.member
     hourly_rate: Optional[float] = None
+    # Con clientes, la persona nace limitada a ellos y sólo con `permissions`.
+    client_ids: Optional[list[int]] = None
+    permissions: Optional[list[PermissionItem]] = None
 
 
 class UserUpdate(BaseModel):
@@ -50,5 +54,8 @@ class UserListResponse(BaseModel):
     morning_reminder_time: Optional[str] = None
     evening_reminder_time: Optional[str] = None
     onboarding_completed: Optional[bool] = None
+    client_limited: bool = False
+    # Sus clientes si tiene el acceso limitado (sólo lo ven los admins).
+    limited_client_ids: Optional[list[int]] = None
 
     model_config = {"from_attributes": True}

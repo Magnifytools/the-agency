@@ -1,7 +1,7 @@
-import { useState, useEffect } from "react"
+import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { usersApi } from "@/lib/api"
-import type { User, UserPermission } from "@/lib/types"
+import type { User } from "@/lib/types"
 import { useAuth } from "@/context/auth-context"
 import { usePagination } from "@/hooks/use-pagination"
 import { Pagination } from "@/components/ui/pagination"
@@ -22,9 +22,12 @@ const REGIONES = [
 ] as const
 import { getErrorMessage } from "@/lib/utils"
 import { formatCurrency } from "@/lib/format"
+import { generatePassword } from "@/lib/password-generator"
+import { EMPTY_ACCESS, accessPayload, accessState, limitedAccessProblem, type AccessModule, type AccessState } from "@/lib/user-access"
+import { AccessEditor } from "@/components/users/access-editor"
 import { SkeletonTableRow } from "@/components/ui/skeleton"
 
-const ALL_MODULES: { key: string; label: string; group: string; hint: string }[] = [
+const ALL_MODULES: AccessModule[] = [
   { key: "dashboard", label: "Dashboard", group: "General", hint: "KPIs, alertas y resumen ejecutivo" },
   { key: "clients", label: "Clientes", group: "General", hint: "Gestión de clientes y contactos" },
   { key: "projects", label: "Proyectos", group: "General", hint: "Proyectos, fases, Gantt y detalle" },
@@ -46,10 +49,14 @@ const ALL_MODULES: { key: string; label: string; group: string; hint: string }[]
   { key: "finance_import", label: "Importar", group: "Finanzas", hint: "Importar datos desde CSV/Holded" },
 ]
 
-const MODULE_GROUPS = [...new Set(ALL_MODULES.map((m) => m.group))]
 // Un usuario puede conservar filas de módulos ya eliminados (p. ej. "billing").
 // No se reenvían al guardar: el backend rechaza módulos que no reconoce.
 const KNOWN_MODULES = new Set(ALL_MODULES.map((m) => m.key))
+
+const limitedLabel = (u: User) => {
+  const n = u.limited_client_ids?.length ?? 0
+  return n === 1 ? "Sólo 1 cliente" : `Sólo ${n} clientes`
+}
 
 export default function UsersPage() {
   const queryClient = useQueryClient()
@@ -58,7 +65,7 @@ export default function UsersPage() {
   const [editing, setEditing] = useState<User | null>(null)
   const [deactivationUser, setDeactivationUser] = useState<User | null>(null)
   const [permissionsUser, setPermissionsUser] = useState<User | null>(null)
-  const [permissionsState, setPermissionsState] = useState<Record<string, { read: boolean; write: boolean }>>({})
+  const [accessDraft, setAccessDraft] = useState<AccessState | null>(null)
 
   const [isInviteOpen, setIsInviteOpen] = useState(false)
   const [inviteData, setInviteData] = useState<UserCreate>({
@@ -68,6 +75,8 @@ export default function UsersPage() {
     role: "member",
     hourly_rate: null,
   })
+  const [passwordShown, setPasswordShown] = useState(false)
+  const [inviteAccess, setInviteAccess] = useState<AccessState>(EMPTY_ACCESS)
 
   const usersQuery = useQuery({
     queryKey: ["users", page, pageSize],
@@ -114,61 +123,33 @@ export default function UsersPage() {
       toast.success("Miembro invitado correctamente")
       setIsInviteOpen(false)
       setInviteData({ email: "", password: "", full_name: "", role: "member", hourly_rate: null })
+      setInviteAccess(EMPTY_ACCESS)
     },
     onError: (err) => toast.error(getErrorMessage(err, "Error al invitar")),
   })
 
-  // Permissions
+  // Acceso: clientes y funciones
   const permissionsQuery = useQuery({
-    queryKey: ["user-permissions", permissionsUser?.id],
-    queryFn: () => usersApi.getPermissions(permissionsUser!.id),
+    queryKey: ["user-access", permissionsUser?.id],
+    queryFn: () => usersApi.getAccess(permissionsUser!.id),
     enabled: !!permissionsUser,
   })
 
-  useEffect(() => {
-    setPermissionsState({})
-  }, [permissionsUser?.id])
-
-  useEffect(() => {
-    if (permissionsQuery.data) {
-      const state: Record<string, { read: boolean; write: boolean }> = {}
-      for (const p of permissionsQuery.data) {
-        state[p.module] = { read: p.can_read, write: p.can_write }
-      }
-      setPermissionsState(state)
-    }
-  }, [permissionsQuery.data])
+  // Lo guardado, hasta que se toca algo.
+  const access = accessDraft ?? (permissionsQuery.data ? accessState(permissionsQuery.data) : EMPTY_ACCESS)
 
   const permissionsMutation = useMutation({
-    mutationFn: (perms: UserPermission[]) =>
-      usersApi.updatePermissions(permissionsUser!.id, perms),
+    mutationFn: () => usersApi.updateAccess(permissionsUser!.id, accessPayload(access, KNOWN_MODULES)),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["user-permissions", permissionsUser?.id] })
+      queryClient.invalidateQueries({ queryKey: ["user-access", permissionsUser?.id] })
       queryClient.invalidateQueries({ queryKey: ["users"] })
       toast.success("Permisos actualizados")
       setPermissionsUser(null)
     },
     onError: (err) => toast.error(getErrorMessage(err, "Error al actualizar permisos")),
   })
-
-  const handleSavePermissions = () => {
-    const perms: UserPermission[] = Object.entries(permissionsState)
-      .filter(([module, v]) => KNOWN_MODULES.has(module) && (v.read || v.write))
-      .map(([module, v]) => ({ module, can_read: v.read, can_write: v.write }))
-    permissionsMutation.mutate(perms)
-  }
-
-  const toggleModule = (mod: string, field: "read" | "write") => {
-    setPermissionsState((prev) => {
-      const cur = prev[mod] || { read: false, write: false }
-      const next = { ...cur, [field]: !cur[field] }
-      // If enabling write, also enable read
-      if (field === "write" && next.write) next.read = true
-      // If disabling read, also disable write
-      if (field === "read" && !next.read) next.write = false
-      return { ...prev, [mod]: next }
-    })
-  }
+  const accessProblem = limitedAccessProblem(access)
+  const inviteProblem = limitedAccessProblem(inviteAccess)
 
   const handleSubmitEdit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -195,7 +176,10 @@ export default function UsersPage() {
 
   const handleSubmitInvite = (e: React.FormEvent) => {
     e.preventDefault()
-    createMutation.mutate(inviteData)
+    if (inviteProblem) return
+    if (!inviteAccess.limited) return createMutation.mutate(inviteData)
+    const { client_ids, permissions } = accessPayload(inviteAccess, KNOWN_MODULES)
+    createMutation.mutate({ ...inviteData, role: "member", hourly_rate: null, client_ids: client_ids ?? [], permissions })
   }
 
   return (
@@ -257,7 +241,7 @@ export default function UsersPage() {
                     <TableCell>{u.locality ?? "-"}</TableCell>
                     <TableCell>
                       <Badge variant={u.role === "admin" ? "default" : "secondary"}>
-                        {u.role === "admin" ? "Admin" : "Miembro"}
+                        {u.role === "admin" ? "Admin" : u.client_limited ? limitedLabel(u) : "Miembro"}
                       </Badge>
                     </TableCell>
                     <TableCell><Badge variant={u.is_active ? "secondary" : "outline"}>{u.is_active ? "Activo" : "Inactivo"}</Badge></TableCell>
@@ -268,7 +252,7 @@ export default function UsersPage() {
                           <Pencil className="h-4 w-4" />
                         </Button>
                         {currentUser?.role === "admin" && u.role !== "admin" && (
-                          <Button variant="ghost" size="icon" aria-label="Permisos" onClick={() => setPermissionsUser(u)}>
+                          <Button variant="ghost" size="icon" aria-label="Permisos" onClick={() => { setAccessDraft(null); setPermissionsUser(u) }}>
                             <Shield className="h-4 w-4" />
                           </Button>
                         )}
@@ -293,7 +277,7 @@ export default function UsersPage() {
                     {u.job_title && <p className="text-xs text-muted-foreground">{u.job_title}</p>}
                   </div>
                   <Badge variant={u.role === "admin" ? "default" : "secondary"}>
-                    {u.role === "admin" ? "Admin" : "Miembro"}
+                    {u.role === "admin" ? "Admin" : u.client_limited ? limitedLabel(u) : "Miembro"}
                   </Badge>
                 </div>
                 <Badge variant={u.is_active ? "secondary" : "outline"}>{u.is_active ? "Activo" : "Inactivo"}</Badge>
@@ -303,7 +287,7 @@ export default function UsersPage() {
                   <p className="text-sm mono">{u.hourly_rate != null ? `${formatCurrency(u.hourly_rate)}/h` : "-"}</p>
                   <div className="flex flex-wrap justify-end gap-2">
                     {currentUser?.role === "admin" && u.role !== "admin" && (
-                      <Button variant="outline" size="sm" onClick={() => setPermissionsUser(u)}>
+                      <Button variant="outline" size="sm" onClick={() => { setAccessDraft(null); setPermissionsUser(u) }}>
                         <Shield className="h-4 w-4 mr-2" />
                         Permisos
                       </Button>
@@ -469,47 +453,11 @@ export default function UsersPage() {
           <div role="alert" className="flex items-center justify-between gap-3 py-4"><p className="text-sm">No se pudieron cargar los permisos de este usuario.</p><Button variant="outline" size="sm" onClick={() => void permissionsQuery.refetch()}>Reintentar</Button></div>
         ) : (
           <div className="space-y-5 pt-4">
-            {MODULE_GROUPS.map((group) => (
-              <div key={group}>
-                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">{group}</p>
-                <div className="space-y-1">
-                  {ALL_MODULES.filter((m) => m.group === group).map((mod) => {
-                    const state = permissionsState[mod.key] || { read: false, write: false }
-                    return (
-                      <div key={mod.key} className="flex items-center justify-between py-1.5 px-2 rounded hover:bg-muted/50">
-                        <div className="min-w-0">
-                          <span className="text-sm">{mod.label}</span>
-                          <p className="text-[11px] text-muted-foreground leading-tight">{mod.hint}</p>
-                        </div>
-                        <div className="flex gap-3">
-                          <label className="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={state.read}
-                              onChange={() => toggleModule(mod.key, "read")}
-                              className="rounded border-border"
-                            />
-                            Leer
-                          </label>
-                          <label className="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={state.write}
-                              onChange={() => toggleModule(mod.key, "write")}
-                              className="rounded border-border"
-                            />
-                            Escribir
-                          </label>
-                        </div>
-                      </div>
-                    )
-                  })}
-                </div>
-              </div>
-            ))}
+            <AccessEditor value={access} onChange={setAccessDraft} teamModules={ALL_MODULES} />
+            {accessProblem && <p role="status" className="text-sm text-amber-600">{accessProblem}</p>}
             <div className="flex justify-end gap-2 pt-4 border-t border-border">
               <Button variant="outline" onClick={() => setPermissionsUser(null)}>Cancelar</Button>
-              <Button onClick={handleSavePermissions} disabled={permissionsMutation.isPending || !permissionsQuery.isSuccess}>
+              <Button onClick={() => permissionsMutation.mutate()} disabled={permissionsMutation.isPending || !permissionsQuery.isSuccess || !!accessProblem}>
                 {permissionsMutation.isPending ? "Guardando..." : "Guardar permisos"}
               </Button>
             </div>
@@ -548,14 +496,22 @@ export default function UsersPage() {
             <Label htmlFor="new_password">Contraseña inicial</Label>
             <Input
               id="new_password"
-              type="password"
+              type={passwordShown ? "text" : "password"}
               autoComplete="new-password"
               required
               value={inviteData.password}
               onChange={(e) => setInviteData({ ...inviteData, password: e.target.value })}
               placeholder="••••••••"
+              minLength={8}
             />
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="button" size="sm" variant="outline" onClick={() => { setInviteData({ ...inviteData, password: generatePassword({ length: 16 }) }); setPasswordShown(true) }}>Generar</Button>
+              <Button type="button" size="sm" variant="ghost" onClick={() => setPasswordShown((shown) => !shown)}>{passwordShown ? "Ocultar" : "Mostrar"}</Button>
+              <span className="text-[11px] text-muted-foreground">La app no envía nada: pásasela tú. Luego puede cambiarla.</span>
+            </div>
           </div>
+          <AccessEditor value={inviteAccess} onChange={setInviteAccess} />
+          {!inviteAccess.limited && <>
           <div className="space-y-2">
             <Label htmlFor="new_role">Rol</Label>
             <Select
@@ -583,11 +539,13 @@ export default function UsersPage() {
               }
             />
           </div>
+          </>}
+          {inviteProblem && <p role="status" className="text-sm text-amber-600">{inviteProblem}</p>}
           <div className="flex justify-end gap-2 pt-4">
             <Button type="button" variant="outline" onClick={() => setIsInviteOpen(false)}>
               Cancelar
             </Button>
-            <Button type="submit" disabled={createMutation.isPending}>
+            <Button type="submit" disabled={createMutation.isPending || !!inviteProblem}>
               Invitar
             </Button>
           </div>

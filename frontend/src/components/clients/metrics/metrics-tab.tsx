@@ -24,7 +24,9 @@ import { MetricsLiveCard } from "./metrics-live-card"
 import { PageSpeedCard } from "./pagespeed-card"
 
 interface Props {
-  client: Client
+  client: Pick<Client, "id" | "website" | "report_profile">
+  /** Vista de quien no es del equipo: sin avisos de configuración. */
+  external?: boolean
   /** Lleva a Ajustes del cliente; `foco` = la tarjeta («informe» por defecto, «gbp»). */
   onOpenSettings?: (foco?: string) => void
 }
@@ -36,7 +38,7 @@ const TOOLTIP_STYLE = { backgroundColor: "#2a2a28", border: "1px solid rgba(254,
  * Pestaña "Métricas" (Resultados), al estilo de Site Kit: un periodo, su
  * comparación y las métricas clave según el tipo de informe del cliente.
  */
-export function MetricsTab({ client, onOpenSettings }: Props) {
+export function MetricsTab({ client, external = false, onOpenSettings }: Props) {
   const [preset, setPreset] = useState<MetricsPreset>("28d")
   const [start, setStart] = useState("")
   const [end, setEnd] = useState("")
@@ -54,14 +56,14 @@ export function MetricsTab({ client, onOpenSettings }: Props) {
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h2 className="text-lg font-semibold flex items-center gap-2"><BarChart3 className="h-5 w-5" /> Métricas</h2>
-        <p className="text-xs text-muted-foreground">
+        {!external && <p className="text-xs text-muted-foreground">
           Tipo de informe: <span className="font-medium text-foreground">{reportProfileLabel(client.report_profile)}</span>
           {onOpenSettings && (
             <button type="button" className="ml-1 underline hover:text-foreground" onClick={() => onOpenSettings()}>
               {client.report_profile ? "cambiar" : "elegir"}
             </button>
           )}
-        </p>
+        </p>}
         {data && (
           <p className="text-xs text-muted-foreground">
             {formatRange(data.period.current.start, data.period.current.end)} · frente a{" "}
@@ -120,10 +122,14 @@ export function MetricsTab({ client, onOpenSettings }: Props) {
     )
   }
 
+  // A quien no es del equipo no se le explica qué falta por conectar: esa fuente no sale.
+  const shows = (status: string) => !external || status === "ok"
+  const keyMetrics = external ? data.key_metrics.filter((metric) => metric.value != null) : data.key_metrics
+
   return (
     <div className="space-y-4">
       {header}
-      {!client.report_profile && (
+      {!client.report_profile && !external && (
         <Card><CardContent className="py-4 flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-muted-foreground">
             Sin tipo de informe: se enseñan las métricas básicas. Elige si es local, captación de leads, ecommerce o contenidos.
@@ -133,14 +139,15 @@ export function MetricsTab({ client, onOpenSettings }: Props) {
           )}
         </CardContent></Card>
       )}
-      <KeyMetricsGrid metrics={data.key_metrics} />
-      <SearchCard data={data} />
-      <AnalyticsCard data={data} />
+      {keyMetrics.length > 0 && <KeyMetricsGrid metrics={keyMetrics} />}
+      {shows(data.search.status) && <SearchCard data={data} />}
+      {shows(data.analytics.status) && <AnalyticsCard data={data} />}
       {data.analytics.status === "ok" && params && (
         <MetricsLiveCard clientId={client.id} params={params} profile={client.report_profile ?? null} />
       )}
-      {data.business_profile && <BusinessProfileCard block={data.business_profile} onOpenSettings={onOpenSettings} />}
-      <PageSpeedCard clientId={client.id} website={client.website ?? null} />
+      {data.business_profile && shows(data.business_profile.status) && <BusinessProfileCard block={data.business_profile} onOpenSettings={onOpenSettings} />}
+      {(!external || client.website) && <PageSpeedCard clientId={client.id} website={client.website ?? null} />}
+      {external && keyMetrics.length === 0 && <p className="text-sm text-muted-foreground">Todavía no hay datos de Google en este periodo.</p>}
     </div>
   )
 }

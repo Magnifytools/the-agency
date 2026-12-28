@@ -21,6 +21,12 @@ export interface UserPermission {
   can_write: boolean
 }
 
+/** Qué clientes (null = todos) y qué funciones puede usar una persona. */
+export interface UserAccess {
+  client_ids: number[] | null
+  permissions: UserPermission[]
+}
+
 export interface DeactivationImpact {
   open_tasks: number
   portfolio_projects: number
@@ -36,6 +42,10 @@ export interface User {
   available_hours_month?: number | null
   is_active: boolean
   permissions: UserPermission[]
+  /** Sólo entra en unos clientes: ve su propia vista, no la app del equipo. */
+  client_limited?: boolean
+  /** Sus clientes (sólo lo recibe un admin, en Equipo). */
+  limited_client_ids?: number[] | null
   preferences?: {
     shortcuts?: Record<string, string>
     notifications_email?: boolean
@@ -61,6 +71,8 @@ export interface UserCreate {
   full_name: string
   role: UserRole
   hourly_rate?: number | null
+  client_ids?: number[]
+  permissions?: UserPermission[]
 }
 
 export interface TokenResponse {

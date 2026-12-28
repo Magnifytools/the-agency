@@ -12,6 +12,7 @@ from backend.core.token_blacklist import token_blacklist
 from backend.config import settings
 from backend.db.database import get_db
 from backend.db.models import User, UserRole, Client, UserPermission
+from backend.services import client_access
 from backend.services.change_journal import set_actor
 
 security = HTTPBearer(auto_error=False)
@@ -55,6 +56,12 @@ async def get_current_user(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
     if not user.is_active:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="User is deactivated")
+    # Acceso limitado a unos clientes: aquí, en la única puerta de todas las rutas con
+    # sesión, se cierra lo que no esté en client_access.LIMITED_ROUTES. Un admin no
+    # puede estar limitado (lo impide la API de usuarios).
+    if user.role != UserRole.admin:
+        user.limited_client_ids = await client_access.limited_client_ids(db, user.id)
+        client_access.enforce(request, user)
     # Surface the resolved user id to middlewares (UsageTrackerMiddleware reads
     # this to attribute the request to a user without rerunning JWT decode).
     request.state.user_id = user.id
