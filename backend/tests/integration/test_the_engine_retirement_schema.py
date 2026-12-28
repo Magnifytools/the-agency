@@ -45,6 +45,8 @@ LATER_TABLES |= {("seo_annotations", c) for c in ("end_date", "lane", "certainty
 LATER_TABLES |= {("client_doc_entries", c) for c in CLIENT_DOCS_CONTRACT["columns"]["client_doc_entries"]} | {("client_documents", "topic")}
 # Acceso limitado por cliente (user_client_access_v1): dos tablas nuevas.
 LATER_TABLES |= {(t, c) for t, cols in USER_ACCESS_CONTRACT["columns"].items() for c in cols}
+# Adjuntos de sugerencias (app_suggestion_files_v1): clave de reintento.
+LATER_TABLES.add(("app_suggestions", "request_id"))
 
 
 async def reset(engine):
