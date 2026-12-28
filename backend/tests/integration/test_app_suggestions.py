@@ -134,3 +134,48 @@ async def test_solo_imagenes_cinco_como_mucho_y_hasta_5_mb(member_client):
         assert (await member_client.post(url, files=_image(f"captura-{n}.png"))).status_code == 201
     sixth = await member_client.post(url, files=_image("captura-6.png"))
     assert sixth.status_code == 409 and "5 imágenes" in sixth.json()["detail"]
+
+
+async def test_floating_suggestion_persists_context_and_files_atomically(
+    admin_client, member_client, make_member_client, db_session,
+):
+    from uuid import uuid4
+
+    payload = {
+        "text": "Adjunto pasos y captura",
+        "page_path": "/clients/12?tab=contexto&token=privado",
+        "request_id": str(uuid4()),
+    }
+    invalid = await member_client.post(
+        "/api/suggestions/with-files",
+        data=payload,
+        files=[("files", ("problema.png", PNG)), ("files", ("vacio.pdf", b""))],
+    )
+    assert invalid.status_code == 400
+    assert (await admin_client.get("/api/suggestions")).json() == []
+
+    files = [("files", ("problema.png", PNG)), ("files", ("pasos.pdf", b"%PDF-1.4"))]
+    sent = await member_client.post("/api/suggestions/with-files", data=payload, files=files)
+    assert sent.status_code == 201, sent.text
+    result = sent.json()
+    assert result["page_path"] == "/clients/12?tab=contexto"
+    assert [attachment["is_image"] for attachment in result["images"]] == [True, False]
+    retried = await member_client.post("/api/suggestions/with-files", data=payload, files=files)
+    assert retried.json() == result
+    assert len((await db_session.scalars(select(Notification).where(
+        Notification.type == "app_suggestion",
+    ))).all()) == 1
+
+    url = f"/api/suggestions/{result['id']}/images/{result['images'][1]['id']}"
+    other = await make_member_client([])
+    assert (await other.get(url)).status_code == 404
+    await other.aclose()
+    pdf = await admin_client.get(url)
+    assert pdf.content == b"%PDF-1.4"
+    assert pdf.headers["content-disposition"].startswith("attachment")
+    assert pdf.headers["content-type"] == "application/octet-stream"
+
+    plain = await member_client.post("/api/suggestions/with-files", data={
+        "text": "Solo texto", "page_path": "/", "request_id": str(uuid4()),
+    })
+    assert plain.status_code == 201 and plain.json()["images"] == []

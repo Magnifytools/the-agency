@@ -115,8 +115,8 @@ export interface AppSuggestion {
   created_at: string
   done_at: string | null
   done_by_name: string | null
-  /** Pantallazos adjuntos (se ven en `suggestionsApi.imageUrl`). */
-  images: { id: number; name: string; size_bytes: number }[]
+  /** Adjuntos, incluidas capturas guardadas antes del botón flotante. */
+  images: { id: number; name: string; size_bytes: number; is_image?: boolean }[]
 }
 
 // ── Bing Webmaster Tools (una cuenta por web; `api/routes/client_bing.py`) ──
