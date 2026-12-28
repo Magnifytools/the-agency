@@ -18,6 +18,7 @@ from backend.startup.schema_runner import run_schema_migrations
 from backend.startup.the_engine_retirement_schema import (
     MIGRATION, RETIRED_COLUMNS, RETIRED_TABLES, verify,
 )
+from backend.startup.user_client_access_schema import CONTRACT as USER_ACCESS_CONTRACT
 
 pytestmark = pytest.mark.integration
 
@@ -42,6 +43,8 @@ LATER_TABLES |= {("project_phases", c) for c in ("color", "owner_id", "show_in_w
 LATER_TABLES |= {("seo_annotations", c) for c in ("end_date", "lane", "certainty")}
 # Documentación del cliente (client_docs_v1).
 LATER_TABLES |= {("client_doc_entries", c) for c in CLIENT_DOCS_CONTRACT["columns"]["client_doc_entries"]} | {("client_documents", "topic")}
+# Acceso limitado por cliente (user_client_access_v1): dos tablas nuevas.
+LATER_TABLES |= {(t, c) for t, cols in USER_ACCESS_CONTRACT["columns"].items() for c in cols}
 
 
 async def reset(engine):

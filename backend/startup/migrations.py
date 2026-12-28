@@ -898,10 +898,11 @@ async def _backfill_module_permissions():
     from sqlalchemy import select, and_
     from backend.db.database import async_session
     from backend.db.models import User, UserPermission, UserRole
+    from backend.services.client_access import is_team
 
     default_modules = ["dashboard", "clients", "tasks", "projects", "timesheet", "pm", "digests"]
     async with async_session() as db:
-        users = (await db.execute(select(User).where(User.role != UserRole.admin))).scalars().all()
+        users = (await db.execute(select(User).where(User.role != UserRole.admin, is_team()))).scalars().all()
         added = 0
         for user in users:
             existing = (await db.execute(

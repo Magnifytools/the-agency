@@ -79,7 +79,7 @@ import type {
   TokenResponse,
   User,
   UserCreate,
-  UserPermission,
+  UserAccess,
   DeactivationImpact,
   TimeEntry,
   TimeEntryCreate,
@@ -335,6 +335,8 @@ export const authApi = {
     api.post<TokenResponse>("/auth/login", { email, password }).then((r) => r.data),
   logout: () => api.post<void>("/auth/logout").then((r) => r.data),
   me: () => api.get<User>("/auth/me").then((r) => r.data),
+  changePassword: (current_password: string, new_password: string) =>
+    api.post<{ message: string }>("/auth/change-password", { current_password, new_password }).then((r) => r.data),
 }
 
 // Clients
@@ -523,9 +525,9 @@ export const usersApi = {
   update: (id: number, data: Partial<User>) => api.put<User>(`/users/${id}`, data).then((r) => r.data),
   deactivationImpact: (id: number) =>
     api.get<DeactivationImpact>(`/users/${id}/deactivation-impact`).then((r) => r.data),
-  getPermissions: (id: number) => api.get<UserPermission[]>(`/users/${id}/permissions`).then((r) => r.data),
-  updatePermissions: (id: number, permissions: UserPermission[]) =>
-    api.put<UserPermission[]>(`/users/${id}/permissions`, { permissions }).then((r) => r.data),
+  getAccess: (id: number) => api.get<UserAccess>(`/users/${id}/access`).then((r) => r.data),
+  updateAccess: (id: number, access: UserAccess) =>
+    api.put<UserAccess>(`/users/${id}/access`, access).then((r) => r.data),
 }
 
 // Dashboard

@@ -21,6 +21,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.db.models import Notification, User
+from backend.services.client_access import is_team
 from backend.services.extension_package import (
     ExtensionPackageUnavailable, Release, read_release_notes, read_version,
 )
@@ -89,7 +90,7 @@ async def notify_release(db: AsyncSession) -> int:
     if latest is None:
         return 0
     version, release = latest
-    user_ids = (await db.execute(select(User.id).where(User.is_active.is_(True)))).scalars().all()
+    user_ids = (await db.execute(select(User.id).where(User.is_active.is_(True), is_team()))).scalars().all()
     if not user_ids:
         return 0
     summary = _summary(release)

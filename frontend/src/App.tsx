@@ -6,8 +6,7 @@ import { Toaster } from "sonner"
 import { AuthProvider } from "@/context/auth-context"
 import { ProtectedRoute } from "@/components/layout/protected-route"
 import { PermissionRoute } from "@/components/layout/permission-route"
-import { AppLayout } from "@/components/layout/app-layout"
-import { HiddenModuleGate } from "@/components/layout/hidden-module-gate"
+import { AppShell } from "@/components/layout/app-shell"
 import { ErrorBoundary } from "@/components/ui/error-boundary"
 
 // Eagerly loaded (always needed)
@@ -99,9 +98,7 @@ export default function App() {
               element={
                 <ProtectedRoute>
                   <ErrorBoundary section="Layout">
-                    <HiddenModuleGate>
-                      <AppLayout />
-                    </HiddenModuleGate>
+                    <AppShell />
                   </ErrorBoundary>
                 </ProtectedRoute>
               }

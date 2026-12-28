@@ -363,6 +363,14 @@ class User(TimestampMixin, Base):
     tasks = relationship("Task", back_populates="assigned_user", lazy="selectin", foreign_keys="[Task.assigned_to]")
     permissions = relationship("UserPermission", back_populates="user", lazy="selectin", cascade="all, delete-orphan")
 
+    # Acceso limitado a unos clientes (tablas user_client_*). No es una columna: lo
+    # rellena services/client_access. None = sin límite; vacío = no ve ninguno.
+    limited_client_ids = None
+
+    @property
+    def client_limited(self) -> bool:
+        return self.limited_client_ids is not None
+
 
 # ═══════════════════════════════════════════════════════════════
 # CLIENT MANAGEMENT: Clients, Contacts, Resources, Documents
@@ -1260,6 +1268,23 @@ class UserPermission(TimestampMixin, Base):
     can_write = Column(Boolean, nullable=False, default=False)
 
     user = relationship("User", back_populates="permissions", lazy="selectin")
+
+
+class UserClientLimit(Base):
+    """Una fila = esa persona sólo entra en los clientes de ``user_client_access``."""
+    __tablename__ = "user_client_limits"
+
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class UserClientAccess(Base):
+    __tablename__ = "user_client_access"
+
+    __table_args__ = (Index("ix_user_client_access_client", "client_id"),)
+
+    user_id = Column(Integer, ForeignKey("user_client_limits.user_id", ondelete="CASCADE"), primary_key=True)
+    client_id = Column(Integer, ForeignKey("clients.id", ondelete="CASCADE"), primary_key=True)
 
 
 # ═══════════════════════════════════════════════════════════════

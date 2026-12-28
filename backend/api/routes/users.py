@@ -11,9 +11,11 @@ from backend.api.utils.db_helpers import safe_refresh
 from backend.core.security import hash_password
 from backend.db.database import get_db
 from backend.db.models import Project, ProjectStatus, Task, TaskStatus, User, UserPermission, UserRole
-from backend.schemas.permission import PermissionItem, UserPermissionsUpdate
+from backend.schemas.permission import PermissionItem, UserAccess, UserPermissionsUpdate
 from backend.schemas.pagination import PaginatedResponse
 from backend.schemas.user import UserCreate, UserListResponse, UserUpdate
+from backend.api.middleware.audit_log import log_audit
+from backend.services import client_access
 
 router = APIRouter(prefix="/api/users", tags=["users"])
 
@@ -59,15 +61,18 @@ async def list_users(
         # Admin sees all fields
         query = select(User).order_by(User.full_name).offset((page - 1) * page_size).limit(page_size)
         result = await db.execute(query)
-        return PaginatedResponse(items=result.scalars().all(), total=total, page=page, page_size=page_size)
+        users = result.scalars().all()
+        await client_access.attach(db, users)
+        return PaginatedResponse(items=users, total=total, page=page, page_size=page_size)
     else:
         # Non-admin: return only id + full_name (minimal for task/lead assignment pickers)
         query = select(User).order_by(User.full_name).offset((page - 1) * page_size).limit(page_size)
         result = await db.execute(query)
         users = result.scalars().all()
+        await client_access.attach(db, users)
         sanitized = [
             UserListResponse(
-                id=u.id, full_name=u.full_name, is_active=u.is_active,
+                id=u.id, full_name=u.full_name, is_active=u.is_active, client_limited=u.client_limited,
                 email=None, role=None, hourly_rate=None,
             )
             for u in users
@@ -84,7 +89,14 @@ async def create_user(
     # Only admin can create users
     if current_user.role != UserRole.admin:
         raise HTTPException(status_code=403, detail="Solo admin puede crear usuarios")
-        
+    if body.client_ids is not None:
+        if body.role == UserRole.admin:
+            raise HTTPException(status_code=422, detail="Un administrador no puede tener el acceso limitado")
+        _validate_permission_items(body.permissions or [])
+        client_access.check_limited_permissions(body.permissions or [])
+        if not any(item.can_read for item in body.permissions or []):
+            raise HTTPException(status_code=422, detail="Elige al menos una función")
+
     # Check if email exists
     result = await db.execute(select(User).where(User.email == body.email))
     if result.scalar_one_or_none():
@@ -100,14 +112,18 @@ async def create_user(
     db.add(user)
     await db.flush()  # get user.id before adding permissions
 
+    if body.client_ids is not None:
+        await client_access.set_client_ids(db, user.id, body.client_ids)
+        db.add_all(UserPermission(user_id=user.id, **item.model_dump()) for item in body.permissions or [])
     # Auto-grant default module permissions for non-admin users
-    if user.role != UserRole.admin:
+    elif user.role != UserRole.admin:
         default_modules = ["dashboard", "clients", "tasks", "projects", "timesheet", "pm"]
         for mod in default_modules:
             db.add(UserPermission(user_id=user.id, module=mod, can_read=True, can_write=True))
 
     await db.commit()
     await safe_refresh(db, user, log_context="users")
+    await client_access.attach(db, [user])
     return user
 
 
@@ -148,6 +164,7 @@ async def get_user(
     user = result.scalar_one_or_none()
     if user is None:
         raise HTTPException(status_code=404, detail="User not found")
+    await client_access.attach(db, [user])
     return user
 
 
@@ -168,6 +185,9 @@ async def update_user(
         raise HTTPException(status_code=403, detail="Solo puedes editar tu propio perfil")
 
     data = body.model_dump(exclude_unset=True)
+    await client_access.attach(db, [user])
+    if data.get("role") == UserRole.admin and user.client_limited:
+        raise HTTPException(422, "Quítale primero el límite de clientes: un administrador lo ve todo")
     if "is_active" in data and current_user.role != UserRole.admin:
         raise HTTPException(403, "Solo admin puede cambiar el acceso")
     if data.get("is_active") is False and user_id == current_user.id:
@@ -217,6 +237,8 @@ async def sync_user_permissions(
     user = result.scalar_one_or_none()
     if user is None:
         raise HTTPException(status_code=404, detail="User not found")
+    if await client_access.limited_client_ids(db, user_id) is not None:
+        raise HTTPException(status_code=409, detail="Tiene el acceso limitado: cambia sus permisos desde Equipo")
 
     # Load current permissions
     perms_result = await db.execute(
@@ -292,7 +314,14 @@ async def update_user_permissions(
         raise HTTPException(status_code=404, detail="User not found")
     if target_user.role == UserRole.admin:
         raise HTTPException(status_code=400, detail="Cannot modify admin permissions")
+    if await client_access.limited_client_ids(db, user_id) is not None:
+        client_access.check_limited_permissions(body.permissions)
+    await _replace_permissions(db, user_id, body.permissions)
+    await db.commit()
+    return body.permissions
 
+
+async def _replace_permissions(db: AsyncSession, user_id: int, items: list[PermissionItem]) -> None:
     existing = await db.execute(
         select(UserPermission).where(UserPermission.user_id == user_id)
     )
@@ -302,18 +331,59 @@ async def update_user_permissions(
     # the natural (user_id, module) uniqueness constraint.
     await db.flush()
 
-    new_permissions = [
+    db.add_all(
         UserPermission(
             user_id=user_id,
             module=item.module,
             can_read=item.can_read,
             can_write=item.can_write,
         )
-        for item in body.permissions
-    ]
-    db.add_all(new_permissions)
+        for item in items
+    )
+
+
+@router.get("/{user_id}/access", response_model=UserAccess)
+async def get_user_access(
+    user_id: int,
+    db: AsyncSession = Depends(get_db),
+    _admin: User = Depends(require_admin),
+):
+    """Clientes y funciones de una persona."""
+    user = await db.scalar(select(User).where(User.id == user_id))
+    if user is None:
+        raise HTTPException(status_code=404, detail="User not found")
+    await client_access.attach(db, [user])
+    return UserAccess(
+        client_ids=user.limited_client_ids,
+        permissions=await get_user_permissions(user_id, db, _admin),
+    )
+
+
+@router.put("/{user_id}/access", response_model=UserAccess)
+async def update_user_access(
+    user_id: int,
+    body: UserAccess,
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(require_admin),
+):
+    """Cambia a la vez los clientes y las funciones: nunca queda a medias."""
+    _validate_permission_items(body.permissions)
+    target = await db.scalar(
+        select(User).where(User.id == user_id)
+        .with_for_update(key_share=True).execution_options(populate_existing=True)
+    )
+    if target is None:
+        raise HTTPException(status_code=404, detail="User not found")
+    if target.role == UserRole.admin:
+        raise HTTPException(status_code=400, detail="Un administrador lo ve todo: cámbiale antes el rol")
+    if body.client_ids is not None:
+        client_access.check_limited_permissions(body.permissions)
+    await client_access.set_client_ids(db, user_id, body.client_ids)
+    await _replace_permissions(db, user_id, body.permissions)
     await db.commit()
-    return body.permissions
+    log_audit(admin.id, "update", "user_access", user_id,
+              details=f"client_ids={body.client_ids}; modules={sorted(i.module for i in body.permissions)}")
+    return body
 
 
 @router.post("/sync-default-permissions", status_code=200)
@@ -330,7 +400,7 @@ async def sync_default_permissions_all_users(
 
     users_result = await db.execute(
         select(User)
-        .where(User.role != UserRole.admin)
+        .where(User.role != UserRole.admin, client_access.is_team())
         .order_by(User.id)
         .with_for_update(key_share=True)
         .execution_options(populate_existing=True)

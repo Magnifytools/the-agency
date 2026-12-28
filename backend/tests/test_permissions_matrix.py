@@ -76,7 +76,9 @@ class TestUsersEndpoint:
         count_result.scalar.return_value = 2
         users_result = MagicMock()
         users_result.scalars.return_value.all.return_value = [u1, u2]
-        mock_db.execute = AsyncMock(side_effect=[count_result, users_result])
+        limits_result = MagicMock()
+        limits_result.all.return_value = []  # nadie con el acceso limitado a unos clientes
+        mock_db.execute = AsyncMock(side_effect=[count_result, users_result, limits_result])
 
         app.dependency_overrides[get_db] = lambda: mock_db
 
@@ -123,7 +125,9 @@ class TestUsersEndpoint:
         count_result.scalar.return_value = 1
         users_result = MagicMock()
         users_result.scalars.return_value.all.return_value = [u1]
-        mock_db.execute = AsyncMock(side_effect=[count_result, users_result])
+        limits_result = MagicMock()
+        limits_result.all.return_value = []  # nadie con el acceso limitado a unos clientes
+        mock_db.execute = AsyncMock(side_effect=[count_result, users_result, limits_result])
 
         app.dependency_overrides[get_db] = lambda: mock_db
 

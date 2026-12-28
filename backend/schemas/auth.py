@@ -35,6 +35,8 @@ class UserResponse(BaseModel):
     role: str
     hourly_rate: Optional[float] = None
     is_active: bool = True
+    # Sólo entra en unos clientes: el front le enseña su propia vista.
+    client_limited: bool = False
     permissions: list[PermissionResponse] = []
     preferences: Optional[dict] = None
     region: Optional[str] = None
