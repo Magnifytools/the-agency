@@ -192,7 +192,10 @@ jobs:
           .venv-audit/bin/python -m pip install --upgrade pip==26.2.1
           .venv-audit/bin/python -m pip install -r backend/requirements.txt pip-audit==2.10.1
           .venv-audit/bin/python -m pip check
-          .venv-audit/bin/python -m pip_audit
+          # Única excepción (visto bueno de David, 28 dic 2026): pillow 13.0.0, que llega con
+          # fpdf2, sin versión corregida. Falla en ImageMath, que la app no usa. Quitarla en
+          # cuanto haya una versión que lo arregle.
+          .venv-audit/bin/python -m pip_audit --ignore-vuln CVE-2026-137940
 
   container-build:
     needs: changes
