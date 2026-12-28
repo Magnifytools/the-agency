@@ -2076,6 +2076,7 @@ class AppSuggestion(Base):
     __table_args__ = (CheckConstraint("length(btrim(text)) > 0", name="ck_app_suggestions_text"),)
 
     id = Column(Integer, primary_key=True, autoincrement=True)
+    request_id = Column(UUID(as_uuid=True), unique=True, nullable=True)
     author_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     text = Column(Text, nullable=False)
     page_path = Column(String(500), nullable=True)
@@ -2085,11 +2086,11 @@ class AppSuggestion(Base):
 
 
 class AppSuggestionImage(Base):
-    """Pantallazo de una sugerencia (sólo imágenes; se borra con ella)."""
+    """Adjunto de una sugerencia, guardado en la tabla de pantallazos existente."""
     __tablename__ = "app_suggestion_images"
     __table_args__ = (
         CheckConstraint(
-            "mime_type IN ('image/png','image/jpeg','image/gif','image/webp')",
+            "mime_type IN ('image/png','image/jpeg','image/gif','image/webp','application/octet-stream')",
             name="ck_app_suggestion_images_type",
         ),
     )

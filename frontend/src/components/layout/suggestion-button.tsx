@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useLocation, useNavigate } from "react-router-dom"
-import { ImagePlus, Lightbulb, Loader2, X } from "lucide-react"
+import { Lightbulb, Loader2, Paperclip, X } from "lucide-react"
 import { toast } from "sonner"
 import { suggestionsApi } from "@/lib/api"
 import { suggestionKeys } from "@/lib/query-keys"
@@ -10,156 +10,107 @@ import { useAuth } from "@/context/auth-context"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Textarea } from "@/components/ui/textarea"
-import { IMAGE_TYPES, MAX_IMAGES, acceptImages } from "@/lib/suggestion-images"
+
+import { FILE_TYPES, MAX_FILES, validateSuggestionFiles } from "@/lib/suggestion-files"
 
 const MAX_TEXT = 4000
 
 export function SuggestionDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const { pathname, search } = useLocation()
+  if (!open) return null
+  return <SuggestionForm origin={{ pathname, search }} onClose={() => onOpenChange(false)} />
+}
+
+function SuggestionForm({ origin, onClose }: { origin: { pathname: string; search: string }; onClose: () => void }) {
+  const [pagePath] = useState(() => {
+    const params = new URLSearchParams()
+    for (const [key, value] of new URLSearchParams(origin.search)) {
+      if ((key === "tab" || key === "view") && /^[a-z0-9_-]+$/i.test(value)) params.append(key, value)
+    }
+    return origin.pathname + (params.size ? `?${params}` : "")
+  })
   const [text, setText] = useState("")
-  // Cada imagen con su URL local para la miniatura (se libera al quitarla o al cerrar).
-  const [images, setImages] = useState<{ file: File; url: string }[]>([])
-  const [imageProblem, setImageProblem] = useState<string | null>(null)
-  const [uploaded, setUploaded] = useState(0)
+  const [files, setFiles] = useState<File[]>([])
+  const [problem, setProblem] = useState("")
+  const requestId = useRef<string | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
-  const latest = useRef(images)
-  useEffect(() => {
-    latest.current = images
-  }, [images])
-  useEffect(() => () => latest.current.forEach((image) => URL.revokeObjectURL(image.url)), [])
-  const location = useLocation()
+  const textId = useId()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { isAdmin } = useAuth()
 
-  const addImages = (incoming: File[]) => {
-    const { files, problem } = acceptImages(images.map((image) => image.file), incoming)
-    const added = files.slice(images.length).map((file) => ({ file, url: URL.createObjectURL(file) }))
-    setImages([...images, ...added])
-    setImageProblem(problem)
-  }
-  const removeImage = (index: number) => {
-    URL.revokeObjectURL(images[index].url)
-    setImages(images.filter((_, i) => i !== index))
+  function addFiles(incoming: File[]) {
+    const next = [...files, ...incoming]
+    const validation = validateSuggestionFiles(next)
+    setProblem(validation)
+    if (validation) return
+    requestId.current = null
+    setFiles(next)
   }
 
   const send = useMutation({
-    mutationFn: async () => {
-      const created = await suggestionsApi.create({ text: text.trim(), page_path: `${location.pathname}${location.search}` })
-      // La sugerencia ya está guardada: si una imagen falla, se dice cuántas no entraron.
-      let failed = 0
-      setUploaded(0)
-      for (const image of images) {
-        try {
-          await suggestionsApi.addImage(created.id, image.file)
-        } catch {
-          failed += 1
-        }
-        setUploaded((n) => n + 1)
-      }
-      return failed
-    },
-    onSuccess: (failed) => {
-      setText("")
-      images.forEach((image) => URL.revokeObjectURL(image.url))
-      setImages([])
-      setImageProblem(null)
-      onOpenChange(false)
+    mutationFn: (id: string) => suggestionsApi.send(text.trim(), pagePath, files, id),
+    onSuccess: () => {
+      onClose()
       void queryClient.invalidateQueries({ queryKey: suggestionKeys.all })
-      const action = { label: isAdmin ? "Ver todas" : "Ver las mías", onClick: () => navigate("/sugerencias") }
-      if (failed) toast.warning(`Sugerencia enviada, pero ${failed === 1 ? "una imagen no se pudo subir" : `${failed} imágenes no se pudieron subir`}.`, { action })
-      else toast.success("Sugerencia enviada. ¡Gracias!", { action })
+      toast.success("Sugerencia enviada. ¡Gracias!", {
+        action: { label: isAdmin ? "Ver todas" : "Ver las mías", onClick: () => navigate("/sugerencias") },
+      })
     },
-    onError: (error) => toast.error(getErrorMessage(error, "No se pudo enviar la sugerencia")),
   })
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogHeader>
-        <DialogTitle className="flex items-center gap-2">
-          <Lightbulb className="h-4 w-4 text-brand" />
-          Sugerencias y fallos
-        </DialogTitle>
-      </DialogHeader>
-      <form
-        onSubmit={(event) => {
+    <Dialog open onOpenChange={() => { if (!send.isPending) onClose() }}>
+      <DialogHeader><DialogTitle>Enviar sugerencia</DialogTitle></DialogHeader>
+      <form onSubmit={(event) => {
+        event.preventDefault()
+        if (!text.trim() || send.isPending) return
+        requestId.current ??= crypto.randomUUID()
+        send.mutate(requestId.current)
+      }} onPaste={(event) => {
+        const pasted = Array.from(event.clipboardData.files).filter((file) => file.type.startsWith("image/"))
+        if (pasted.length && !send.isPending) {
           event.preventDefault()
-          if (text.trim() && !send.isPending) send.mutate()
-        }}
-        // Un pantallazo pegado (⌘V / Ctrl+V) entra como imagen adjunta.
-        onPaste={(event) => {
-          const pasted = Array.from(event.clipboardData?.files ?? []).filter((file) => file.type.startsWith("image/"))
-          if (pasted.length) {
-            event.preventDefault()
-            addImages(pasted)
-          }
-        }}
-      >
+          addFiles(pasted)
+        }
+      }}>
         <DialogContent>
-          <label htmlFor="suggestion-text" className="text-sm text-muted-foreground block mb-2">
-            Una idea para mejorar la app o algo que no funciona. Llega a los administradores y aquí verás en qué queda.
-          </label>
-          <Textarea
-            id="suggestion-text"
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            maxLength={MAX_TEXT}
-            rows={6}
-            autoFocus
-            placeholder="Ej.: al subir un informe en HTML no pasa nada"
-          />
-          <div className="mt-3 space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={images.length >= MAX_IMAGES || send.isPending}
-                onClick={() => fileInput.current?.click()}
-              >
-                <ImagePlus className="h-4 w-4 mr-1" /> Añadir pantallazo
-              </Button>
-              <span className="text-xs text-muted-foreground">o pégalo aquí con ⌘V · hasta {MAX_IMAGES}, 5 MB cada uno</span>
-              <input
-                ref={fileInput}
-                type="file"
-                accept={IMAGE_TYPES.join(",")}
-                multiple
-                className="hidden"
-                aria-label="Pantallazos"
-                onChange={(event) => {
-                  addImages(Array.from(event.target.files ?? []))
-                  event.target.value = ""
-                }}
-              />
-            </div>
-            {imageProblem && <p role="alert" className="text-xs text-destructive">{imageProblem}</p>}
-            {images.length > 0 && (
-              <ul className="flex flex-wrap gap-2" aria-label="Pantallazos adjuntos">
-                {images.map((image, index) => (
-                  <li key={image.url} className="relative">
-                    <img src={image.url} alt={image.file.name || `Pantallazo ${index + 1}`} className="h-16 w-24 rounded-md border border-border object-cover" />
-                    <button
-                      type="button"
-                      aria-label={`Quitar ${image.file.name || `pantallazo ${index + 1}`}`}
-                      disabled={send.isPending}
-                      onClick={() => removeImage(index)}
-                      className="absolute -right-1.5 -top-1.5 rounded-full bg-background border border-border p-0.5 text-muted-foreground hover:text-foreground"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
+          <div className="space-y-2">
+            <label htmlFor={textId} className="text-sm font-medium">¿Qué mejorarías?</label>
+            <Textarea id={textId} value={text} onChange={(event) => {
+              requestId.current = null
+              setText(event.target.value)
+            }} rows={5} maxLength={MAX_TEXT} disabled={send.isPending} autoFocus />
+            <p className="break-all text-xs text-muted-foreground">Desde <span className="font-medium">{pagePath}</span></p>
+          </div>
+          <div className="space-y-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => fileInput.current?.click()} disabled={send.isPending || files.length === MAX_FILES}>
+              <Paperclip className="mr-1 h-4 w-4" /> Adjuntar archivos
+            </Button>
+            <p className="text-xs text-muted-foreground">Hasta 5 archivos y 5 MB en total. También puedes pegar una captura.</p>
+            <input ref={fileInput} type="file" accept={FILE_TYPES} multiple className="hidden" aria-label="Adjuntar archivos" onChange={(event) => {
+              addFiles(Array.from(event.target.files ?? []))
+              event.target.value = ""
+            }} />
+            {files.length > 0 && <ul aria-label="Archivos adjuntos" className="space-y-1">
+              {files.map((file, index) => <li className="flex items-center justify-between gap-2 text-sm" key={`${index}-${file.name}`}>
+                <AttachmentPreview file={file} />
+                <Button type="button" variant="ghost" size="sm" aria-label={`Quitar ${file.name}`} disabled={send.isPending} onClick={() => {
+                  requestId.current = null
+                  setProblem("")
+                  setFiles(files.filter((_, position) => position !== index))
+                }}><X className="h-4 w-4" /></Button>
+              </li>)}
+            </ul>}
+            {problem && <p role="alert" className="text-sm text-destructive">{problem}</p>}
+            {send.isError && <p role="alert" className="text-sm text-destructive">{getErrorMessage(send.error, "No se pudo enviar la sugerencia.")}</p>}
           </div>
         </DialogContent>
         <DialogFooter>
-          <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-            Cancelar
-          </Button>
+          <Button type="button" variant="ghost" onClick={onClose} disabled={send.isPending}>Cancelar</Button>
           <Button type="submit" disabled={!text.trim() || send.isPending}>
-            {send.isPending && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}
-            {send.isPending && images.length ? `Subiendo ${Math.min(uploaded + 1, images.length)}/${images.length}…` : "Enviar"}
+            {send.isPending && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
+            {send.isPending ? "Enviando…" : "Enviar"}
           </Button>
         </DialogFooter>
       </form>
@@ -167,24 +118,31 @@ export function SuggestionDialog({ open, onOpenChange }: { open: boolean; onOpen
   )
 }
 
-/** Botón de la barra lateral (y del menú de cuenta en móvil) que abre el diálogo. */
-export function SuggestionButton({ showLabel = false }: { showLabel?: boolean } = {}) {
+function AttachmentPreview({ file }: { file: File }) {
+  const preview = useRef<HTMLImageElement>(null)
+  const isImage = ["image/png", "image/jpeg", "image/gif", "image/webp"].includes(file.type)
+  useEffect(() => {
+    const image = preview.current
+    if (!image) return
+    const url = URL.createObjectURL(file)
+    image.src = url
+    return () => URL.revokeObjectURL(url)
+  }, [file])
+  return isImage
+    ? <img ref={preview} alt={file.name} className="h-16 w-24 rounded-md border border-border object-cover" />
+    : <span className="break-all">{file.name}</span>
+}
+
+export function SuggestionButton() {
   const [open, setOpen] = useState(false)
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className={
-          showLabel
-            ? "flex min-h-11 w-full flex-col items-center justify-center gap-1 rounded-lg p-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
-            : "flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-        }
-      >
-        <Lightbulb className="h-4 w-4" />
-        {showLabel ? "Sugerencias" : "Sugerencias o fallos"}
-      </button>
-      <SuggestionDialog open={open} onOpenChange={setOpen} />
-    </>
-  )
+  return <>
+    <button
+      type="button"
+      onClick={() => setOpen(true)}
+      className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-4 z-40 inline-flex min-h-11 items-center gap-2 rounded-full bg-brand px-4 text-sm font-semibold text-black shadow-lg hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand md:bottom-5 md:right-5"
+    >
+      <Lightbulb className="h-4 w-4" aria-hidden="true" /> Sugerencias
+    </button>
+    <SuggestionDialog open={open} onOpenChange={setOpen} />
+  </>
 }

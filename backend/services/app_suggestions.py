@@ -6,6 +6,7 @@ app" del inbox, para que las dos acaben en la misma lista. No hace commit.
 from __future__ import annotations
 
 from typing import Optional
+from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,8 +19,9 @@ APP_SUGGESTION = "app_suggestion"
 
 async def record_app_suggestion(
     db: AsyncSession, *, author: User, text: str, page_path: Optional[str] = None,
+    request_id: Optional[UUID] = None,
 ) -> AppSuggestion:
-    row = AppSuggestion(author_id=author.id, text=text, page_path=page_path)
+    row = AppSuggestion(author_id=author.id, text=text, page_path=page_path, request_id=request_id)
     db.add(row)
     await db.flush()
     admins = (await db.scalars(select(User.id).where(

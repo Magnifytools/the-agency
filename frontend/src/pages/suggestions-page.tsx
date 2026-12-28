@@ -117,7 +117,9 @@ function SuggestionRow({
               title={image.name}
               className="block rounded-md border border-border overflow-hidden hover:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
             >
-              <img src={suggestionsApi.imageUrl(item.id, image.id)} alt={image.name} className="h-20 w-32 object-cover" loading="lazy" />
+              {image.is_image !== false
+                ? <img src={suggestionsApi.imageUrl(item.id, image.id)} alt={image.name} className="h-20 w-32 object-cover" loading="lazy" />
+                : <span className="block break-all px-3 py-2 text-sm underline">{image.name}</span>}
             </a>
           ))}
         </div>

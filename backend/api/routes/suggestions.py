@@ -10,10 +10,13 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from typing import Literal, Optional
+from urllib.parse import parse_qsl, urlencode, urlsplit
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
-from pydantic import BaseModel, Field, field_validator
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile
+from pydantic import BaseModel, Field, ValidationError, field_validator
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.api.deps import get_current_user, require_admin
@@ -50,9 +53,14 @@ class SuggestionCreate(BaseModel):
     @classmethod
     def _internal_path(cls, value: Optional[str]) -> Optional[str]:
         # Sólo una ruta de la app: se pinta como enlace en la lista.
-        if not value or not value.startswith("/") or value.startswith("//"):
+        if not value or not value.startswith("/") or value.startswith("//") or "\\" in value:
             return None
-        return value
+        location = urlsplit(value)
+        query = urlencode([
+            (key, part) for key, part in parse_qsl(location.query)
+            if key in {"tab", "view"} and part.isascii() and part.replace("-", "").replace("_", "").isalnum()
+        ])
+        return location.path + (f"?{query}" if query else "")
 
 
 class SuggestionUpdate(BaseModel):
@@ -63,6 +71,7 @@ class SuggestionImage(BaseModel):
     id: int
     name: str
     size_bytes: int
+    is_image: bool = True
 
 
 class SuggestionResponse(BaseModel):
@@ -88,12 +97,13 @@ async def _responses(db: AsyncSession, rows: list[AppSuggestion]) -> list[Sugges
     if rows:
         for image in (await db.execute(
             select(AppSuggestionImage.id, AppSuggestionImage.suggestion_id, AppSuggestionImage.name,
-                   AppSuggestionImage.size_bytes)
+                   AppSuggestionImage.size_bytes, AppSuggestionImage.mime_type)
             .where(AppSuggestionImage.suggestion_id.in_([r.id for r in rows]))
             .order_by(AppSuggestionImage.id)
         )).all():
             images.setdefault(image.suggestion_id, []).append(
-                SuggestionImage(id=image.id, name=image.name, size_bytes=image.size_bytes))
+                SuggestionImage(id=image.id, name=image.name, size_bytes=image.size_bytes,
+                                is_image=image.mime_type in IMAGE_TYPES))
     return [
         SuggestionResponse(
             id=r.id, text=r.text, page_path=r.page_path,
@@ -130,6 +140,62 @@ async def create_suggestion(
 ):
     row = await record_app_suggestion(db, author=user, text=body.text, page_path=body.page_path)
     await db.commit()
+    await db.refresh(row)
+    return (await _responses(db, [row]))[0]
+
+
+@router.post("/with-files", response_model=SuggestionResponse, status_code=201)
+async def create_suggestion_with_files(
+    text: str = Form(...),
+    page_path: str | None = Form(None),
+    request_id: UUID = Form(...),
+    files: list[UploadFile] = File(default_factory=list),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    try:
+        body = SuggestionCreate(text=text, page_path=page_path)
+    except ValidationError as error:
+        raise HTTPException(422, "Escribe una sugerencia de hasta 4.000 caracteres y revisa la pantalla de origen.") from error
+
+    user_id = user.id
+    prior = select(AppSuggestion).where(
+        AppSuggestion.request_id == request_id, AppSuggestion.author_id == user_id,
+    )
+    existing = await db.scalar(prior)
+    if existing is not None:
+        return (await _responses(db, [existing]))[0]
+    if len(files) > MAX_IMAGES:
+        raise HTTPException(422, f"Como mucho {MAX_IMAGES} archivos por sugerencia")
+    remaining = MAX_IMAGE_BYTES
+    attachments = []
+    for file in files:
+        name = (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1]
+        mime = attachment_type(name)
+        try:
+            content = await read_limited(file, remaining)
+        except HTTPException as error:
+            raise HTTPException(413, "Los adjuntos superan los 5 MB en total") from error
+        if not content:
+            raise HTTPException(400, "Hay un archivo vacío")
+        remaining -= len(content)
+        attachments.append(AppSuggestionImage(
+            name=name, mime_type=mime if mime in IMAGE_TYPES else "application/octet-stream",
+            size_bytes=len(content), content=content,
+        ))
+    try:
+        row = await record_app_suggestion(
+            db, author=user, text=body.text, page_path=body.page_path, request_id=request_id,
+        )
+        for attachment in attachments:
+            attachment.suggestion_id = row.id
+        db.add_all(attachments)
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        row = await db.scalar(prior)
+        if row is None:
+            raise
     await db.refresh(row)
     return (await _responses(db, [row]))[0]
 
@@ -211,5 +277,5 @@ async def get_image(
     if image is None or image.suggestion_id != suggestion_id:
         raise HTTPException(status_code=404, detail="Imagen no encontrada")
     args = stored_file_response_args(image.name, image.mime_type, inline=True)
-    args["headers"]["Cache-Control"] = "private, max-age=3600"
+    args["headers"]["Cache-Control"] = "private, no-store"
     return Response(content=image.content, **args)

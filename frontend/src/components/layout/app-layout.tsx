@@ -114,9 +114,6 @@ export function AppLayout() {
 
           {/* User info at bottom */}
           <div className="mt-auto border-t border-border pt-3 px-1">
-            <div className="mb-3 -mx-1">
-              <SuggestionButton />
-            </div>
             <div className="flex items-center justify-between">
               <div className="text-sm truncate pr-2">
                 <p className="font-semibold text-foreground truncate">{user?.full_name}</p>
@@ -138,7 +135,7 @@ export function AppLayout() {
         </aside>
 
         {/* Main content */}
-        <main id="main-content" role="main" className="flex-1 overflow-auto p-4 md:p-5 lg:p-6 2xl:p-8 bg-background/50 relative">
+        <main id="main-content" role="main" className="flex-1 overflow-auto p-4 md:p-5 lg:p-6 2xl:p-8 bg-background/50 relative max-md:pb-20 md:pr-5 md:pb-20">
           {currentLinks.length > 1 && <nav aria-label={`Secciones de ${navigation.find((area) => area.id === currentArea)?.label ?? "esta área"}`} className="flex gap-1 overflow-x-auto border-b border-border mb-5 pb-2">
             {currentLinks.map((link) => <Link key={link.to} to={link.to} aria-current={isActive(link.to) ? "page" : undefined}
               className={cn("whitespace-nowrap px-2 sm:px-3 py-2 min-h-11 rounded-lg text-sm flex items-center", isActive(link.to) ? "bg-muted text-foreground font-semibold" : "text-muted-foreground hover:text-foreground")}>
@@ -166,12 +163,12 @@ export function AppLayout() {
         <p className="font-semibold mb-1">{user?.full_name}</p>
         <p className="text-sm text-muted-foreground mb-4">{user?.email}</p>
         <div className="grid grid-cols-3 gap-2">
-          <SuggestionButton showLabel />
           <UndoPanel showLabel />
           <button onClick={() => { setMoreDrawerOpen(false); void logout() }} className="flex min-h-11 flex-col items-center justify-center gap-1 rounded-lg p-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"><LogOut className="h-4 w-4" />Cerrar sesión</button>
         </div>
       </BottomDrawer>
 
+      <SuggestionButton key={user?.id} />
       <SearchPalette open={searchOpen} onOpenChange={setSearchOpen} />
       <QuickCaptureDialog key={user?.id ?? "anonymous"} open={captureOpen} onOpenChange={setCaptureOpen} />
       <ShortcutsHelpModal open={isHelpOpen} onOpenChange={setIsHelpOpen} shortcuts={shortcuts} />

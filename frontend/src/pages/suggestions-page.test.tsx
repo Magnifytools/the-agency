@@ -7,7 +7,7 @@ import SuggestionsPage from "./suggestions-page"
 import { SuggestionButton } from "@/components/layout/suggestion-button"
 
 const api = vi.hoisted(() => ({
-  list: vi.fn(), create: vi.fn(), update: vi.fn(), addImage: vi.fn(),
+  list: vi.fn(), send: vi.fn(), update: vi.fn(),
   imageUrl: (id: number, imageId: number) => `/api/suggestions/${id}/images/${imageId}`,
 }))
 const auth = vi.hoisted(() => ({ isAdmin: true }))
@@ -32,10 +32,9 @@ beforeEach(() => {
   let n = 0
   URL.createObjectURL = vi.fn(() => `blob:preview-${++n}`)
   URL.revokeObjectURL = vi.fn()
-  api.addImage.mockResolvedValue({ id: 9, name: "captura.png", size_bytes: 10 })
   auth.isAdmin = true
   api.list.mockResolvedValue([open])
-  api.create.mockResolvedValue({ ...open, id: 4 })
+  api.send.mockResolvedValue({ ...open, id: 4 })
   api.update.mockResolvedValue({ ...open, done_at: new Date().toISOString(), done_by_name: "David" })
 })
 
@@ -62,27 +61,27 @@ it("shows members their own suggestions without the done button", async () => {
   expect(screen.queryByRole("button", { name: /Marcar como hecha|Reabrir/ })).not.toBeInTheDocument()
 })
 
-it("sends a suggestion from the sidebar with the page it was written on", async () => {
-  setup(<SuggestionButton />, "/clients/12?tab=contexto")
-  await userEvent.click(screen.getByRole("button", { name: "Sugerencias o fallos" }))
+it("sends a suggestion from the floating button with the page it was written on", async () => {
+  setup(<SuggestionButton />, "/clients/12?tab=contexto&token=omitido")
+  await userEvent.click(screen.getByRole("button", { name: "Sugerencias" }))
   const dialog = screen.getByRole("dialog")
   const send = within(dialog).getByRole("button", { name: "Enviar" })
   expect(send).toBeDisabled()
 
   await userEvent.type(within(dialog).getByRole("textbox"), "  Poder subir ZIP  ")
   await userEvent.click(send)
-  await waitFor(() => expect(api.create).toHaveBeenCalledWith({ text: "Poder subir ZIP", page_path: "/clients/12?tab=contexto" }))
+  await waitFor(() => expect(api.send).toHaveBeenCalledWith("Poder subir ZIP", "/clients/12?tab=contexto", [], expect.any(String)))
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
   expect(toast.success).toHaveBeenCalledWith("Sugerencia enviada. ¡Gracias!", expect.anything())
 })
 
 it("keeps the text and says why when sending fails", async () => {
-  api.create.mockRejectedValue(new Error("Sin conexión"))
+  api.send.mockRejectedValue(new Error("Sin conexión"))
   setup(<SuggestionButton />)
-  await userEvent.click(screen.getByRole("button", { name: "Sugerencias o fallos" }))
+  await userEvent.click(screen.getByRole("button", { name: "Sugerencias" }))
   await userEvent.type(screen.getByRole("textbox"), "Idea")
   await userEvent.click(screen.getByRole("button", { name: "Enviar" }))
-  await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Sin conexión"))
+  expect(await screen.findByRole("alert")).toHaveTextContent("Sin conexión")
   expect(screen.getByRole("textbox")).toHaveValue("Idea")
 })
 
@@ -97,53 +96,52 @@ it("shows the screenshots of a suggestion as thumbnails that open the full image
   expect(img.closest("a")).toHaveAttribute("href", "/api/suggestions/3/images/9")
 })
 
-it("attaches chosen and pasted screenshots and uploads them after creating the suggestion", async () => {
+it("attaches chosen and pasted screenshots and sends them with the suggestion", async () => {
   const user = userEvent.setup()
   setup(<SuggestionButton />, "/tasks")
-  await user.click(screen.getByRole("button", { name: /Sugerencias o fallos/ }))
-  await user.type(screen.getByLabelText(/Una idea para mejorar/), "Mira este fallo")
-  await user.upload(screen.getByLabelText("Pantallazos"), png("elegida.png"))
+  await user.click(screen.getByRole("button", { name: /Sugerencias/ }))
+  await user.type(screen.getByRole("textbox"), "Mira este fallo")
+  await user.upload(screen.getByLabelText("Adjuntar archivos"), png("elegida.png"))
   const pasted = png("pegada.png")
   const event = new Event("paste", { bubbles: true, cancelable: true })
   Object.defineProperty(event, "clipboardData", { value: { files: [pasted] } })
-  screen.getByLabelText(/Una idea para mejorar/).dispatchEvent(event)
-  const list = await screen.findByRole("list", { name: "Pantallazos adjuntos" })
+  screen.getByRole("textbox").dispatchEvent(event)
+  const list = await screen.findByRole("list", { name: "Archivos adjuntos" })
   expect(within(list).getAllByRole("img").map((i) => i.getAttribute("alt"))).toEqual(["elegida.png", "pegada.png"])
 
   await user.click(screen.getByRole("button", { name: "Enviar" }))
-  await waitFor(() => expect(api.addImage).toHaveBeenCalledTimes(2))
-  expect(api.create).toHaveBeenCalledWith({ text: "Mira este fallo", page_path: "/tasks" })
-  expect(api.addImage.mock.calls.map(([id, file]) => [id, (file as File).name])).toEqual([[4, "elegida.png"], [4, "pegada.png"]])
+  await waitFor(() => expect(api.send).toHaveBeenCalledTimes(1))
+  const [text, path, files] = api.send.mock.calls[0]
+  expect([text, path, files.map((file: File) => file.name)]).toEqual(["Mira este fallo", "/tasks", ["elegida.png", "pegada.png"]])
   await waitFor(() => expect(toast.success).toHaveBeenCalled())
 })
 
-it("rejects what is not an image or too big, caps at five, and lets you remove one", async () => {
-  const user = userEvent.setup({ applyAccept: false })
+it("accepts a document, rejects oversize uploads and allows removing files", async () => {
+  const user = userEvent.setup()
   setup(<SuggestionButton />)
-  await user.click(screen.getByRole("button", { name: /Sugerencias o fallos/ }))
-  const input = screen.getByLabelText("Pantallazos")
-  await user.upload(input, new File(["<p>"], "informe.html", { type: "text/html" }))
-  expect(screen.getByRole("alert")).toHaveTextContent("Sólo imágenes PNG, JPG, GIF o WebP")
-  await user.upload(input, png("enorme.png", 5 * 1024 * 1024 + 1))
-  expect(screen.getByRole("alert")).toHaveTextContent("enorme.png pasa de 5 MB")
-  await user.upload(input, [1, 2, 3, 4, 5, 6].map((n) => png(`c${n}.png`)))
-  expect(screen.getByRole("alert")).toHaveTextContent("Como mucho 5 imágenes")
-  expect(screen.getAllByRole("button", { name: /^Quitar / })).toHaveLength(5)
-  expect(screen.getByRole("button", { name: /Añadir pantallazo/ })).toBeDisabled()
-  await user.click(screen.getByRole("button", { name: "Quitar c1.png" }))
-  expect(screen.getAllByRole("button", { name: /^Quitar / })).toHaveLength(4)
-  expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:preview-1")
+  await user.click(screen.getByRole("button", { name: "Sugerencias" }))
+  const input = screen.getByLabelText("Adjuntar archivos")
+  await user.upload(input, new File(["PDF"], "informe.pdf", { type: "application/pdf" }))
+  expect(screen.getByText("informe.pdf")).toBeInTheDocument()
+  await user.upload(input, png("enorme.png", 5 * 1024 * 1024))
+  expect(screen.getByRole("alert")).toHaveTextContent("5 MB en total")
+  await user.upload(input, [1, 2, 3, 4, 5].map((n) => png(`c${n}.png`)))
+  expect(screen.getByRole("alert")).toHaveTextContent("hasta 5 archivos")
+  await user.click(screen.getByRole("button", { name: "Quitar informe.pdf" }))
+  expect(screen.queryByText("informe.pdf")).not.toBeInTheDocument()
 })
 
-it("keeps the suggestion and says so when a screenshot fails to upload", async () => {
+it("keeps attachments and the same request ID when retrying a failed send", async () => {
   const user = userEvent.setup()
-  api.addImage.mockRejectedValueOnce(new Error("413"))
+  api.send.mockRejectedValueOnce(new Error("Sin conexión"))
   setup(<SuggestionButton />)
-  await user.click(screen.getByRole("button", { name: /Sugerencias o fallos/ }))
-  await user.type(screen.getByLabelText(/Una idea para mejorar/), "Con dos capturas")
-  await user.upload(screen.getByLabelText("Pantallazos"), [png("a.png"), png("b.png")])
+  await user.click(screen.getByRole("button", { name: "Sugerencias" }))
+  await user.type(screen.getByRole("textbox"), "Con captura")
+  await user.upload(screen.getByLabelText("Adjuntar archivos"), png("a.png"))
   await user.click(screen.getByRole("button", { name: "Enviar" }))
-  await waitFor(() => expect(toast.warning).toHaveBeenCalled())
-  expect(toast.warning.mock.calls[0][0]).toBe("Sugerencia enviada, pero una imagen no se pudo subir.")
-  expect(api.addImage).toHaveBeenCalledTimes(2)
+  expect(await screen.findByRole("alert")).toHaveTextContent("Sin conexión")
+  expect(screen.getByAltText("a.png")).toBeVisible()
+  await user.click(screen.getByRole("button", { name: "Enviar" }))
+  await waitFor(() => expect(toast.success).toHaveBeenCalled())
+  expect(api.send.mock.calls[0][3]).toBe(api.send.mock.calls[1][3])
 })

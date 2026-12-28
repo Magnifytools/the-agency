@@ -1,0 +1,12 @@
+{
+  "version": "20261228_app_suggestion_files_v1",
+  "statements": [
+    "ALTER TABLE app_suggestions ADD COLUMN IF NOT EXISTS request_id UUID",
+    "CREATE UNIQUE INDEX IF NOT EXISTS app_suggestions_request_id_key ON app_suggestions (request_id)",
+    "ALTER TABLE app_suggestion_images DROP CONSTRAINT IF EXISTS ck_app_suggestion_images_type",
+    "ALTER TABLE app_suggestion_images ADD CONSTRAINT ck_app_suggestion_images_type CHECK (mime_type IN ('image/png','image/jpeg','image/gif','image/webp','application/octet-stream'))"
+  ],
+  "unique_indexes": [
+    {"table": "app_suggestions", "name": "app_suggestions_request_id_key", "columns": ["request_id"]}
+  ]
+}
