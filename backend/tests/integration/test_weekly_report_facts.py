@@ -11,6 +11,7 @@ from backend.db.models import (
     TaskStatus,
     TimeEntry,
     User,
+    UserClientLimit,
     UserRole,
 )
 from backend.services import weekly_report_service as service
@@ -290,3 +291,38 @@ async def test_zero_time_week_still_lists_active_clients_without_activity(
     assert "Sin actividad: Cliente sin actividad" in service.render_weekly_operational(
         facts
     )
+
+
+async def test_limited_person_keeps_history_but_is_not_team_capacity(db_session, monkeypatch):
+    """Quien pasa a ver sólo un cliente conserva sus horas de esa semana, sin sumar capacidad."""
+    monkeypatch.setattr(service, "business_today", lambda: date(2026, 10, 26))
+    week = {"period_start": date(2026, 10, 19), "period_end": date(2026, 10, 25)}
+    teammate = await _user(db_session, "Del equipo", weekly=40)
+    limited = await _user(db_session, "Limitada con horas", weekly=30)
+    unset = await _user(db_session, "Limitada sin jornada", weekly=None)
+    idle = await _user(db_session, "Limitada sin horas", weekly=30)
+    db_session.add_all(
+        TimeEntry(user_id=user.id, minutes=minutes, date=dt(2026, 10, 21, 10))
+        for user, minutes in ((teammate, 120), (limited, 90), (unset, 45))
+    )
+    await db_session.flush()
+    before = await service.collect_weekly_report_facts(db_session, **week)
+
+    db_session.add_all(UserClientLimit(user_id=user.id) for user in (limited, unset, idle))
+    await db_session.flush()
+    after = await service.collect_weekly_report_facts(db_session, **week)
+
+    ours = {teammate.id, limited.id, unset.id, idle.id}
+    members = {m.user_id: m for m in after.members if m.user_id in ours}
+    assert set(members) == {teammate.id, limited.id, unset.id}
+    assert (members[limited.id].minutes, members[unset.id].minutes) == (90, 45)
+    assert after.total_minutes == before.total_minutes
+    assert members[teammate.id].capacity_minutes == 2400
+    for user in (limited, unset):
+        assert members[user.id].capacity_minutes is None and not members[user.id].active
+    # 30 h + 40 h por defecto + 30 h dejan de contar.
+    assert before.capacity_minutes - after.capacity_minutes == 1800 + 2400 + 1800
+
+    text = service.render_weekly_operational(after)
+    assert "Limitada con horas: 1.5h (fuera del equipo; actividad histórica)" in text
+    assert "Limitada con horas: 1.5h (persona inactiva" not in text

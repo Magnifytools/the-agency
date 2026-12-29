@@ -34,6 +34,7 @@ class WeeklyMember:
     minutes: int
     capacity_minutes: int | None
     active: bool
+    team: bool = True
 
 
 @dataclass(frozen=True)
@@ -174,7 +175,8 @@ async def collect_weekly_report_facts(
         )
 
     members: list[WeeklyMember] = []
-    # Quien sólo ve un cliente (acceso limitado) no es capacidad del equipo.
+    # Quien sólo ve un cliente (acceso limitado) no es capacidad del equipo; si registró
+    # horas en el periodo, se conservan como histórico.
     active_user_ids = {user_id for user_id, user in users.items() if user.is_active and user.team}
     for user_id in sorted(active_user_ids | set(by_user)):
         user = users.get(user_id)
@@ -185,7 +187,7 @@ async def collect_weekly_report_facts(
                 )
             )
             continue
-        active = bool(user.is_active)
+        active = user_id in active_user_ids
         capacity = (
             int(user.weekly_hours * 60)
             if active and user.weekly_hours is not None
@@ -198,6 +200,7 @@ async def collect_weekly_report_facts(
                 by_user.get(user_id, 0),
                 capacity,
                 active,
+                bool(user.team),
             )
         )
 
@@ -375,8 +378,9 @@ def render_weekly_operational(facts: WeeklyReportFacts) -> str:
     ]
     for member in facts.members:
         if member.capacity_minutes is None:
+            why = "persona inactiva" if member.team else "fuera del equipo"
             lines.append(
-                f"  • {member.name}: {_fmt_h(member.minutes)} (persona inactiva; actividad histórica)"
+                f"  • {member.name}: {_fmt_h(member.minutes)} ({why}; actividad histórica)"
             )
         elif member.capacity_minutes == 0:
             lines.append(
